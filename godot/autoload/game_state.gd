@@ -10,8 +10,10 @@ signal escalator_circuit_powered(circuit_tag: String)
 signal freight_elevator_repaired(floor_num: int)
 signal store_resolved(store_id: String, method: String, bounty: int)
 signal status_message(message: String, color: Color)
+signal still_photo_captured(photo_entry: Dictionary)
 
 var team_cash: int = 40
+var captured_still_photos: Array[Dictionary] = []
 var current_floor: int = 1
 var highest_floor_reached: int = 1
 var total_death_tally: int = 0
@@ -475,3 +477,17 @@ func _apply_canister_upgrade(next_lvl: int) -> void:
 		],
 		Color(0.35, 1.0, 0.82)
 	)
+
+## Registers a photo taken with a Still Photo Camera into the global Cart Display Still Photo Gallery!
+func register_still_photo(tex: Texture2D, title: String, stars: int, reward: int, store_id: String = "") -> Dictionary:
+	var entry := {
+		"photo_number": captured_still_photos.size() + 1,
+		"texture": tex,
+		"title": title,
+		"stars": stars,
+		"reward": reward,
+		"store_id": store_id,
+	}
+	captured_still_photos.append(entry)
+	still_photo_captured.emit(entry)
+	return entry

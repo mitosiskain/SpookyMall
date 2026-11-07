@@ -7,6 +7,17 @@ extends Node3D
 ## - Overhauled Dual 8.50m MallEscalators (SM_MallEscalatorShell_850.fbx + 49 animated SM_MallEscalatorStep.fbx treads + bevelled deck + Floor 2 well opening)
 ## - Overhauled Small Platform Stairs & Prop Collisions (Onsen Pool stairs, Sauna Pavilion steps, Raised Vendor/Atrium Platform Stairs, solid furniture colliders).
 
+@export var reset_procedural_layout: bool = false:
+	set(value):
+		reset_procedural_layout = false
+		if value and Engine.is_editor_hint() and is_inside_tree():
+			_rebuild_world_from_scratch(true)
+
+var custom_manual_edits_root: Node3D = null
+var generated_world_root: Node3D = null
+var _active_section_parent: Node3D = null
+var _prop_counter: int = 0
+
 var player: PlayerController = null
 var players_by_peer: Dictionary = {} # int peer_id -> PlayerController
 var push_cart: MallCartSystem = null
@@ -29,6 +40,16 @@ var voice_menu_status_lbl: Label = null
 var trader_menu_panel: PanelContainer = null
 var trader_status_lbl: Label = null
 var trader_buttons: Array[Button] = []
+var cart_display_menu_panel: PanelContainer = null
+var cart_display_active_monitor: VideoAndAudioSurveillance.CartComputerMonitor = null
+var cart_display_title_lbl: Label = null
+var cart_display_status_lbl: Label = null
+var cart_photo_preview_rect: TextureRect = null
+var cart_photo_meta_lbl: Label = null
+var cart_display_mode_btn: Button = null
+var cart_display_prev_btn: Button = null
+var cart_display_next_btn: Button = null
+var cart_display_power_btn: Button = null
 var status_banner: Label = null
 var hotbar_gui_container: HBoxContainer = null
 var hotbar_slot_panels: Array[PanelContainer] = []
@@ -83,12 +104,7 @@ const VOICE_MENU_OPTIONS: Array[Dictionary] = [
 ]
 
 func _ready() -> void:
-	_setup_world_environment()
-	_build_mall_architecture()
-	_spawn_interactive_props_and_sanctuaries()
-	campaign_expansion = CampaignFloorsAndLore.new()
-	add_child(campaign_expansion)
-	_spawn_carts_ghosts_and_gremlin()
+	_rebuild_world_from_scratch(false)
 	if Engine.is_editor_hint():
 		return
 	_spawn_player()
@@ -101,10 +117,141 @@ func _ready() -> void:
 	MultiplayerManager.network_status_changed.connect(_on_coop_network_status_changed)
 
 	GameState.status_message.connect(_on_status_message)
+	GameState.still_photo_captured.connect(func(_entry: Dictionary) -> void:
+		if cart_display_menu_panel != null and cart_display_menu_panel.visible:
+			_refresh_cart_display_menu_ui()
+	)
 	_on_status_message(
-		"Megamall Anomaly Ready! [1-4/Wheel] Tools | [F8] Host Co-op | [F9] Join Co-op (127.0.0.1) | [P] Co-op IP Menu | [J] Voice Menu.",
+		"Megamall Anomaly Ready! [1-4/Wheel] Tools (Slot [4] = Empty Hand) | [LMB] Move Cart / Use | [E] Pick Up Off Cart (Into Empty Slot) & World Interact.",
 		Color(0.45, 0.95, 1.0)
 	)
+
+func _rebuild_world_from_scratch(discard_saved_edits: bool) -> void:
+	custom_manual_edits_root = get_node_or_null("CustomManualEdits") as Node3D
+	if custom_manual_edits_root == null:
+		custom_manual_edits_root = Node3D.new()
+		custom_manual_edits_root.name = "CustomManualEdits"
+		add_child(custom_manual_edits_root)
+	if Engine.is_editor_hint():
+		custom_manual_edits_root.owner = self
+
+	var saved_transforms: Dictionary = {}
+	var old_gen := get_node_or_null("GeneratedMallWorld") as Node3D
+	if old_gen != null:
+		if not discard_saved_edits:
+			_collect_saved_node_states(old_gen, old_gen, saved_transforms)
+		remove_child(old_gen)
+
+	generated_world_root = Node3D.new()
+	generated_world_root.name = "GeneratedMallWorld"
+	add_child(generated_world_root)
+	if Engine.is_editor_hint():
+		generated_world_root.owner = self
+
+	_prop_counter = 0
+
+	_begin_world_section("01_EnvironmentAndSky")
+	_setup_world_environment()
+
+	_begin_world_section("02_MallArchitecture")
+	_build_mall_architecture()
+
+	_begin_world_section("03_PropsAndSanctuaries")
+	_spawn_interactive_props_and_sanctuaries()
+
+	_begin_world_section("04_CampaignFloorsAndLore")
+	campaign_expansion = CampaignFloorsAndLore.new()
+	_add_world_child(campaign_expansion, "CampaignFloorsAndLore")
+
+	_begin_world_section("05_CartsEscalatorsAndGhosts")
+	_spawn_carts_ghosts_and_gremlin()
+
+	_active_section_parent = null
+
+	if old_gen != null:
+		if not discard_saved_edits:
+			_rescue_custom_user_nodes(old_gen, old_gen)
+		old_gen.free()
+
+	if not saved_transforms.is_empty():
+		_apply_saved_node_states(saved_transforms)
+
+func _begin_world_section(section_name: String) -> Node3D:
+	var sec := Node3D.new()
+	sec.name = section_name
+	generated_world_root.add_child(sec)
+	if Engine.is_editor_hint():
+		sec.owner = self
+	_active_section_parent = sec
+	return sec
+
+func _add_world_child(node: Node, custom_name: String = "") -> void:
+	_prop_counter += 1
+	if not custom_name.is_empty():
+		node.name = custom_name
+	var target_parent: Node = _active_section_parent if _active_section_parent != null else (generated_world_root if generated_world_root != null else self)
+	target_parent.add_child(node)
+	if not custom_name.is_empty():
+		node.name = custom_name
+	if Engine.is_editor_hint():
+		node.owner = self
+
+func _collect_saved_node_states(root_gen: Node3D, cur: Node, out_dict: Dictionary) -> void:
+	for ch in cur.get_children():
+		if ch.owner == null:
+			continue
+		var rel_path := str(root_gen.get_path_to(ch))
+		if ch is Node3D:
+			var n3d := ch as Node3D
+			out_dict[rel_path] = {
+				"transform": n3d.transform,
+				"visible": n3d.visible,
+			}
+		_collect_saved_node_states(root_gen, ch, out_dict)
+
+func _rescue_custom_user_nodes(root_gen: Node3D, cur: Node) -> void:
+	for ch in cur.get_children():
+		if ch.owner == null:
+			continue
+		var rel_path := str(root_gen.get_path_to(ch))
+		if not generated_world_root.has_node(rel_path):
+			# Skip internal instanced meshes inside Prop_ wrappers
+			if cur.name.begins_with("Prop_") or cur.name.begins_with("StaticBox_"):
+				continue
+			var global_xf := (ch as Node3D).global_transform if ch is Node3D else Transform3D.IDENTITY
+			cur.remove_child(ch)
+			custom_manual_edits_root.add_child(ch)
+			if ch is Node3D:
+				(ch as Node3D).global_transform = global_xf
+			if Engine.is_editor_hint():
+				_set_owner_recursive(ch, self)
+		else:
+			_rescue_custom_user_nodes(root_gen, ch)
+
+func _set_owner_recursive(node: Node, new_owner: Node) -> void:
+	node.owner = new_owner
+	for ch in node.get_children():
+		_set_owner_recursive(ch, new_owner)
+
+func _apply_saved_node_states(saved_transforms: Dictionary) -> void:
+	for rel_path in saved_transforms.keys():
+		if generated_world_root.has_node(str(rel_path)):
+			var target_node := generated_world_root.get_node(str(rel_path))
+			if target_node is Node3D:
+				var st: Dictionary = saved_transforms[rel_path]
+				var n3d := target_node as Node3D
+				n3d.transform = st["transform"]
+				n3d.visible = bool(st["visible"])
+				if not n3d.visible:
+					_disable_collisions_recursive(n3d)
+				if n3d is StoreGhost:
+					(n3d as StoreGhost).home_position = n3d.global_position
+
+func _disable_collisions_recursive(node: Node) -> void:
+	if node is CollisionShape3D:
+		(node as CollisionShape3D).disabled = true
+	for ch in node.get_children():
+		_disable_collisions_recursive(ch)
 
 func _setup_world_environment() -> void:
 	var we := WorldEnvironment.new()
@@ -158,7 +305,7 @@ func _setup_world_environment() -> void:
 	env.volumetric_fog_density = 0.0038
 	env.volumetric_fog_albedo = Color(0.92, 0.94, 0.97)
 	we.environment = env
-	add_child(we)
+	_add_world_child(we, "WorldEnvironment")
 
 	# Natural Warm Architectural Skylight Sunlight shining through the Vaulted Geodesic Dome
 	var skylight := DirectionalLight3D.new()
@@ -167,32 +314,34 @@ func _setup_world_environment() -> void:
 	skylight.light_energy = 1.15
 	skylight.shadow_enabled = true
 	skylight.shadow_blur = 1.25
-	add_child(skylight)
+	_add_world_child(skylight, "SkylightDirectionalLight")
 
 	# Real-time PBR Specular Reflection Probes for Marble, Terrazzo, Brushed Steel & Glass
+	var probe_idx := 1
 	for probe_y in [5.5, 14.5]:
 		var rp := ReflectionProbe.new()
 		rp.position = Vector3(0.0, probe_y, 0.0)
 		rp.size = Vector3(66.0, 28.0, 52.0)
 		rp.intensity = 0.52
 		rp.ambient_mode = ReflectionProbe.AMBIENT_ENVIRONMENT
-		add_child(rp)
+		_add_world_child(rp, "AtriumReflectionProbe_%d" % probe_idx)
+		probe_idx += 1
 
 func _build_mall_architecture() -> void:
 	var nav_region := NavigationRegion3D.new()
 	var nav_mesh := NavigationMesh.new()
 	nav_region.navigation_mesh = nav_mesh
-	add_child(nav_region)
+	_add_world_child(nav_region, "MallNavigationRegion")
 
 	# 0. Multi-Floor Central Oval Atrium Ring, Hebe Fountain, 4-Quadrant Hot Springs,
 	#    4 Cardinal Clear-Span Bridges, 4 Connected Floor 2 Oval Stores, Floor 3 Sky Arboretum,
 	#    4 Suspended Floating Forest Planter Pods, and Vaulted Geodesic Skylight Dome!
 	curved_atrium = MallCurvedAtriumRing.new()
-	add_child(curved_atrium)
+	_add_world_child(curved_atrium, "MallCurvedAtriumRing")
 
 	# 0B. Stacked-"H" Dual Parallel Hallway Wings (North & South Wings, 20m-26m Deep Stores, Sightline Bends, and 60m x 26m End-Cap Anchor Stores!)
 	stacked_h_wings = MallStackedHWings.new()
-	add_child(stacked_h_wings)
+	_add_world_child(stacked_h_wings, "MallStackedHWings")
 
 	# 1. Unified Ground Floor Polished Marble Slab (160m x 84m: X = -114.0..+46.0, Z = -42.0..+42.0, top surface at Y = 0.0m,
 	#    butt-jointing cleanly at Z = +-42.0m with MallStackedHWings with ZERO coplanar Z-fighting!)
@@ -242,52 +391,60 @@ func _build_mall_architecture() -> void:
 		Vector3(0.0, 7.8, -34.0),   Vector3(0.0, 7.8, 34.0),
 		Vector3(-34.0, 15.8, 0.0),  Vector3(34.0, 15.8, 0.0),
 	]
+	var light_idx := 1
 	for pos in atrium_light_positions:
 		var fix := MallLightFixture.new()
 		fix.store_id = "Atrium_Concourse"
 		fix.light_color = Color(1.0, 0.95, 0.88)
 		fix.base_energy = 1.45
 		fix.position = pos
-		add_child(fix)
+		_add_world_child(fix, "LightFixture_Atrium_%02d" % light_idx)
+		light_idx += 1
 
 	var store_east_lights := [
 		Vector3(24.5, 5.75, -66.0), Vector3(24.5, 5.75, -50.0),
 		Vector3(33.0, 5.75, -66.0), Vector3(33.0, 5.75, -50.0),
 		Vector3(41.5, 5.75, -66.0), Vector3(41.5, 5.75, -50.0),
 	]
+	light_idx = 1
 	for pos in store_east_lights:
 		var fix := MallLightFixture.new()
 		fix.store_id = "East_F0_02"
 		fix.light_color = Color(0.98, 0.95, 0.90)
 		fix.base_energy = 1.35
 		fix.position = pos
-		add_child(fix)
+		_add_world_child(fix, "LightFixture_EastF0_%02d" % light_idx)
+		light_idx += 1
 
 	var store_west_lights := [
 		Vector3(-24.5, 5.75, -66.0), Vector3(-24.5, 5.75, -50.0),
 		Vector3(-33.0, 5.75, -66.0), Vector3(-33.0, 5.75, -50.0),
 		Vector3(-41.5, 5.75, -66.0), Vector3(-41.5, 5.75, -50.0),
 	]
+	light_idx = 1
 	for pos in store_west_lights:
 		var fix := MallLightFixture.new()
 		fix.store_id = "West_F1_03"
 		fix.light_color = Color(0.98, 0.94, 0.92)
 		fix.base_energy = 1.35
 		fix.position = pos
-		add_child(fix)
+		_add_world_child(fix, "LightFixture_WestF1_%02d" % light_idx)
+		light_idx += 1
 
 	var store_f2_lights := [
 		Vector3(24.5, 14.2, -66.0), Vector3(24.5, 14.2, -50.0),
 		Vector3(33.0, 14.2, -66.0), Vector3(33.0, 14.2, -50.0),
 		Vector3(41.5, 14.2, -66.0), Vector3(41.5, 14.2, -50.0),
 	]
+	light_idx = 1
 	for pos in store_f2_lights:
 		var fix := MallLightFixture.new()
 		fix.store_id = "East_F2_01"
 		fix.light_color = Color(0.96, 0.95, 0.92)
 		fix.base_energy = 1.35
 		fix.position = pos
-		add_child(fix)
+		_add_world_child(fix, "LightFixture_EastF2_%02d" % light_idx)
+		light_idx += 1
 
 func _build_store_sign_header(pos: Vector3, rot_deg: Vector3, title_text: String, glow_col: Color) -> void:
 	var sign_root := _spawn_model_or_box(
@@ -307,7 +464,7 @@ func _build_store_sign_header(pos: Vector3, rot_deg: Vector3, title_text: String
 	lbl.outline_size = 5
 	lbl.visibility_range_end = 26.0
 	lbl.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-	add_child(lbl)
+	_add_world_child(lbl, "StoreSignLabel_%03d" % _prop_counter)
 
 func _spawn_interactive_props_and_sanctuaries() -> void:
 	# 1. Concourse Rest Bench on the Double-Radius Central Oval Island (with solid bench collider + 3rd-Person Camera Transition)
@@ -427,12 +584,12 @@ func _spawn_interactive_props_and_sanctuaries() -> void:
 		var sp_drop := PlaceableEvidenceActors.WorldDroppedItem.new()
 		sp_drop.item_data = PlayerController.make_item_data(item_id_str)
 		sp_drop.position = Vector3(18.05, 0.76, start_z + float(idx) * item_spacing_z)
-		add_child(sp_drop)
+		_add_world_child(sp_drop, "SurplusTableItem_%02d_%s" % [idx + 1, item_id_str])
 
 	#    Wall-Mounted Cart Battery Charger Station (AMallCartCharger) near the Light Cart dock + Ask Zoltar Fortune Booth!
 	cart_charger = ExpandedMallGadgets.MallCartChargerStation.new()
 	cart_charger.position = Vector3(12.2, 0.0, 4.2)
-	add_child(cart_charger)
+	_add_world_child(cart_charger, "CartChargerStation")
 
 	zoltar_booth = ExpandedMallGadgets.ZoltarFortuneBooth.new()
 	zoltar_booth.position = Vector3(-10.5, 0.0, 8.5)
@@ -442,12 +599,12 @@ func _spawn_interactive_props_and_sanctuaries() -> void:
 	zoltar_booth.set_meta("is_living_human", false)
 	zoltar_booth.set_meta("barcode_sku", "SKU #1988-ZOL: ANIMATRONIC FORTUNE TELLER [UNPLUGGED — WHY IS IT WARM?!]")
 	zoltar_booth.set_meta("parabolic_sound", "Zoltar Automaton: Clockwork gears clicking & mechanical breathing (31 dB)")
-	add_child(zoltar_booth)
+	_add_world_child(zoltar_booth, "ZoltarFortuneBooth")
 
 	var orb_f2 := VideoAndAudioSurveillance.GhostOrbActor.new()
 	orb_f2.store_id = "East_F2_01"
 	orb_f2.position = Vector3(25.5, 9.8, -58.0)
-	add_child(orb_f2)
+	_add_world_child(orb_f2, "GhostOrb_East_F2_01")
 
 	# 5. Stage 6A: Void-Spanning MallEscalators (Floors 1..7+ at Z = +22.20m inside the South Open Elliptical Atrium Void!)
 	#    Built directly by MallCurvedAtriumRing so zero floor cutouts or upper-floor holes exist anywhere!
@@ -464,7 +621,7 @@ func _spawn_interactive_props_and_sanctuaries() -> void:
 	#    Docks flush against the North Outer Atrium Rim at Z = -28.55m across all 7 built-in floors + Procedural Infinite Floors 8+!
 	freight_elevator = MallFreightElevator.new()
 	freight_elevator.position = Vector3(10.0, 0.0, -25.8)
-	add_child(freight_elevator)
+	_add_world_child(freight_elevator, "ServiceFreightElevator")
 	if is_instance_valid(curved_atrium):
 		freight_elevator.procedural_floor_requested.connect(func(new_floor: int) -> void:
 			curved_atrium.spawn_procedural_upper_floor(new_floor)
@@ -473,7 +630,7 @@ func _spawn_interactive_props_and_sanctuaries() -> void:
 	var heavy_drop := PlaceableEvidenceActors.WorldDroppedItem.new()
 	heavy_drop.item_data = PlayerController.make_item_data("heavy_hydraulic")
 	heavy_drop.position = Vector3(-10.0, 8.50, -34.0)
-	add_child(heavy_drop)
+	_add_world_child(heavy_drop, "HeavyHydraulicAssemblyDrop")
 
 	# Elena Vance's Phased Audit Echo on Floor 2 North Promenade (1.74m 1:1 scale, right in front of the North Cardinal Bridge at Z = -30.0m!)
 	var _elena_node := _spawn_model_or_box("res://SourceAssets/Characters/NormalizedLowPoly/Elena_Vance_LowPoly.glb", Vector3(0.0, 8.50, -34.0), Vector3(0.5, 1.74, 0.5), Color(0.6, 0.88, 0.96), false)
@@ -489,7 +646,11 @@ func _spawn_interactive_props_and_sanctuaries() -> void:
 	var hiding_pos := Vector3(24.5, 0.0, -64.0)
 	_spawn_model_or_box("res://ExternalAssets/Mall/RetailKit/ImportReady/SM_Retail_25284_FittingCubicleClosed.fbx", hiding_pos, Vector3(1.11, 2.25, 1.26), Color(0.58, 0.54, 0.64), false)
 	_create_floating_booth_walls(hiding_pos)
-	_create_floating_label(hiding_pos + Vector3(0, 2.4, 0), "[F] Fitting Room Hiding Spot\n(Conceals from Lethal Hunts if entered without Ghost witness)", Color(0.84, 0.88, 0.96))
+	var east_hiding_spot := MallHidingSpot.new()
+	east_hiding_spot.spot_type = "FittingRoomBooth"
+	east_hiding_spot.spot_display_name = "East Store Fitting Room Booth"
+	east_hiding_spot.position = hiding_pos
+	_add_world_child(east_hiding_spot, "EastStoreFittingRoomHidingSpot")
 
 	var book_pos := Vector3(25.5, 0.85, -54.5)
 	_create_static_box(self, Vector3(25.5, 0.425, -54.5), Vector3(1.1, 0.85, 0.75), Color(0.52, 0.42, 0.32), 0.5)
@@ -502,7 +663,7 @@ func _spawn_interactive_props_and_sanctuaries() -> void:
 	var motion_sensor := PlaceableEvidenceActors.PlaceableMotionSensor.new()
 	motion_sensor.store_id = "East_F0_02"
 	motion_sensor.position = Vector3(22.2, 0.0, -58.0)
-	add_child(motion_sensor)
+	_add_world_child(motion_sensor, "EastStoreMotionSensor")
 
 	var uv_positions := [
 		Vector3(22.8, 0.02, -59.6),
@@ -514,7 +675,7 @@ func _spawn_interactive_props_and_sanctuaries() -> void:
 		uvp.store_id = "East_F0_02"
 		uvp.print_title = "UV Footprint #%d [Receptive Tell: Neat Clerk Step]" % (i + 1)
 		uvp.position = uv_positions[i]
-		add_child(uvp)
+		_add_world_child(uvp, "EastStoreUVFootprint_%d" % (i + 1))
 
 func _furnish_stores_and_atrium_concourse() -> void:
 	# A. Furnish Store #1: East_F0_02 ("Pendelton's Book & Curio Shop" — X = 20.0..46.0, Z = -74.0..-42.0 — 32m Wide x 26m Deep!)
@@ -578,9 +739,8 @@ func _furnish_stores_and_atrium_concourse() -> void:
 ## Builds exact walkable Small Platform Stairs + Pool Rim + Inner Basin Floor collision for SM_Bath_SteamingOnsenPool.fbx
 func _build_onsen_pool_and_stairs_collision(spa_pos: Vector3) -> void:
 	var sb := StaticBody3D.new()
-	sb.name = "OnsenPoolStairsCollision"
 	sb.position = spa_pos
-	add_child(sb)
+	_add_world_child(sb, "OnsenPoolStairsCollision_%03d" % (_prop_counter + 1))
 
 	# 1. Inner soaking basin floor (X = -2.35..+2.35, Z = -1.45..+1.45, top surface Y = 0.28m)
 	_add_box_collider(sb, Vector3(0.0, 0.14, 0.0), Vector3(4.7, 0.28, 2.9))
@@ -607,9 +767,8 @@ func _build_onsen_pool_and_stairs_collision(spa_pos: Vector3) -> void:
 ## Builds wooden entrance step, perimeter walls, and interior bench collision for SM_Bath_GlassSaunaPavilion.fbx
 func _build_sauna_pavilion_collision(sauna_pos: Vector3) -> void:
 	var sb := StaticBody3D.new()
-	sb.name = "SaunaPavilionCollision"
 	sb.position = sauna_pos
-	add_child(sb)
+	_add_world_child(sb, "SaunaPavilionCollision_%03d" % (_prop_counter + 1))
 	# Floor platform (Y = 0..0.12m) + front entrance step ramp
 	_add_box_collider(sb, Vector3(0.0, 0.06, 0.0), Vector3(4.8, 0.12, 3.8))
 	_add_box_collider(sb, Vector3(0.0, 0.03, -2.05), Vector3(1.8, 0.06, 0.35))
@@ -634,7 +793,7 @@ func _build_platform_with_small_stairs(center_pos: Vector3, plat_size: Vector3, 
 
 	var sb := StaticBody3D.new()
 	sb.position = Vector3(edge_x, 0.0, center_pos.z)
-	add_child(sb)
+	_add_world_child(sb, "PlatformStairsCollision_%03d" % (_prop_counter + 1))
 
 	for i in range(step_count):
 		var cur_h := plat_size.y - float(i) * step_h
@@ -648,7 +807,7 @@ func _build_platform_with_small_stairs(center_pos: Vector3, plat_size: Vector3, 
 		mat.albedo_color = color.lightened(0.08 + float(i) * 0.03)
 		mat.roughness = 0.35
 		mi.material_override = mat
-		add_child(mi)
+		_add_world_child(mi, "PlatformStairStep_%03d" % (_prop_counter + 1))
 
 		# Solid BoxShape3D collider for each step tread
 		_add_box_collider(sb, Vector3(local_cx, cur_h * 0.5, 0.0), Vector3(step_depth, cur_h, stair_width))
@@ -667,7 +826,7 @@ func _build_platform_with_small_stairs(center_pos: Vector3, plat_size: Vector3, 
 func _create_floating_booth_walls(pos: Vector3) -> void:
 	var sb := StaticBody3D.new()
 	sb.position = pos
-	add_child(sb)
+	_add_world_child(sb, "FittingBoothWallsCollision_%03d" % (_prop_counter + 1))
 	_add_box_collider(sb, Vector3(-0.55, 1.1, 0.0), Vector3(0.08, 2.2, 1.2))
 	_add_box_collider(sb, Vector3(0.55, 1.1, 0.0), Vector3(0.08, 2.2, 1.2))
 	_add_box_collider(sb, Vector3(0.0, 1.1, -0.60), Vector3(1.1, 2.2, 0.08))
@@ -687,7 +846,8 @@ func _spawn_carts_ghosts_and_gremlin() -> void:
 	push_cart.dock_world_position = Vector3(20.0, 0.0, -58.0)
 	push_cart.store_interior_center = Vector3(30.0, 0.0, -58.0)
 	push_cart.position = Vector3(11.2, 0.0, -1.2)
-	add_child(push_cart)
+	_add_world_child(push_cart, "EquipmentPushCart_East")
+	push_cart.place_item_on_cart(PlayerController.make_item_data("uv_blacklight"), 0)
 	push_cart.place_item_on_cart(PlayerController.make_item_data("proton_gun"), 4)
 	push_cart.place_item_on_cart(PlayerController.make_item_data("ectoplasm_canister"), 5)
 	push_cart.place_item_on_cart(PlayerController.make_item_data("photo_camera"), 6)
@@ -698,7 +858,7 @@ func _spawn_carts_ghosts_and_gremlin() -> void:
 	light_cart.cart_type = "LightCart"
 	light_cart.position = Vector3(10.5, 0.0, 2.2)
 	light_cart.rotation_degrees = Vector3(0, -90, 0)
-	add_child(light_cart)
+	_add_world_child(light_cart, "MobileLightCart")
 
 	# 1. Floor 1 Onboarding Store Ghost: Arthur Pendelton (East_F0_02 — 32m Wide x 26m Deep Bay 0 East!)
 	store_ghost_east = StoreGhost.new()
@@ -707,7 +867,7 @@ func _spawn_carts_ghosts_and_gremlin() -> void:
 	store_ghost_east.can_briefly_pursue_outside_store = false
 	store_ghost_east.position = Vector3(30.0, 0.0, -58.0)
 	store_ghost_east.linked_push_cart = push_cart
-	add_child(store_ghost_east)
+	_add_world_child(store_ghost_east, "StoreGhost_East_F0_02")
 
 	# 2. Floor 1 Secondary Store Ghost: Static Evelyn (West_F1_03 — 32m Wide x 26m Deep Bay 0 West!)
 	store_ghost_west = StoreGhost.new()
@@ -716,7 +876,7 @@ func _spawn_carts_ghosts_and_gremlin() -> void:
 	store_ghost_west.can_briefly_pursue_outside_store = false
 	store_ghost_west.doorway_threshold_x = -999.0
 	store_ghost_west.position = Vector3(-30.0, 0.0, -58.0)
-	add_child(store_ghost_west)
+	_add_world_child(store_ghost_west, "StoreGhost_West_F1_03")
 	var west_tell := "CORRUPTED (Hostile-Only — Peace Will Backfire!)" if store_ghost_west.is_corrupted_hostile else "RECEPTIVE TO PEACE"
 	_create_floating_label(Vector3(-25.5, 2.8, -58.0), "West Boutique Haunting: Static Evelyn [West_F1_03] (Store Territory Bound)\nRolled Run Disposition: %s\n[F] Attempt Peaceful Ritual | Proton Ray Gun + Trap" % west_tell, Color(1.0, 0.5, 0.55) if store_ghost_west.is_corrupted_hostile else Color(0.5, 1.0, 0.75))
 
@@ -726,7 +886,7 @@ func _spawn_carts_ghosts_and_gremlin() -> void:
 	store_ghost_floor2.floor_level = 2
 	store_ghost_floor2.can_briefly_pursue_outside_store = true
 	store_ghost_floor2.position = Vector3(30.0, 8.50, -58.0)
-	add_child(store_ghost_floor2)
+	_add_world_child(store_ghost_floor2, "StoreGhost_East_F2_01")
 	_create_floating_label(
 		Vector3(25.5, 11.3, -58.0),
 		"Floor 2 Boutique Haunting: The Lost Shopper [East_F2_01]\n(Upper-Floor Ghost: Leaves store briefly [6s] to continue pursuing players!\nBlock its exit using the edge of the Wheeled Light Cart's Circle of Safety!)",
@@ -736,7 +896,7 @@ func _spawn_carts_ghosts_and_gremlin() -> void:
 	# 4. 95cm Hallway Gremlin Concourse Nuisance Pest (Hallway_Gremlin_LowPoly.glb)
 	var gremlin := PlaceableEvidenceActors.HallwayGremlin.new()
 	gremlin.position = Vector3(7.5, 0.0, -4.5)
-	add_child(gremlin)
+	_add_world_child(gremlin, "HallwayGremlin_Concourse")
 
 func _get_spawn_pos_for_peer(pid: int) -> Vector3:
 	if pid == 1:
@@ -874,6 +1034,7 @@ func _any_modal_open() -> bool:
 		(voice_menu_panel != null and voice_menu_panel.visible)
 		or (coop_menu_panel != null and coop_menu_panel.visible)
 		or (trader_menu_panel != null and trader_menu_panel.visible)
+		or (cart_display_menu_panel != null and cart_display_menu_panel.visible)
 	)
 
 func toggle_coop_menu(force_state: Variant = null) -> void:
@@ -881,8 +1042,11 @@ func toggle_coop_menu(force_state: Variant = null) -> void:
 		return
 	var next_vis: bool = (not coop_menu_panel.visible) if force_state == null else bool(force_state)
 	coop_menu_panel.visible = next_vis
-	if next_vis and trader_menu_panel:
-		trader_menu_panel.visible = false
+	if next_vis:
+		if trader_menu_panel:
+			trader_menu_panel.visible = false
+		if cart_display_menu_panel:
+			cart_display_menu_panel.visible = false
 	if is_instance_valid(player):
 		player.voice_menu_open = _any_modal_open()
 	if _any_modal_open():
@@ -900,7 +1064,44 @@ func toggle_trader_menu(force_state: Variant = null) -> void:
 			voice_menu_panel.visible = false
 		if coop_menu_panel:
 			coop_menu_panel.visible = false
+		if cart_display_menu_panel:
+			cart_display_menu_panel.visible = false
 		_refresh_trader_menu_ui()
+	if is_instance_valid(player):
+		player.voice_menu_open = _any_modal_open()
+	if _any_modal_open():
+		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	else:
+		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+
+func open_cart_display_menu(mon: VideoAndAudioSurveillance.CartComputerMonitor = null) -> void:
+	if mon != null and is_instance_valid(mon):
+		cart_display_active_monitor = mon
+	elif not is_instance_valid(cart_display_active_monitor):
+		for mon_node in get_tree().get_nodes_in_group("cart_computer_monitors"):
+			var m := mon_node as VideoAndAudioSurveillance.CartComputerMonitor
+			if m:
+				cart_display_active_monitor = m
+				break
+	if is_instance_valid(cart_display_active_monitor) and GameState.captured_still_photos.size() > 0:
+		cart_display_active_monitor.set_display_mode(
+			VideoAndAudioSurveillance.CartComputerMonitor.DisplayMode.STILL_PHOTO_GALLERY
+		)
+	toggle_cart_display_menu(true)
+
+func toggle_cart_display_menu(force_state: Variant = null) -> void:
+	if cart_display_menu_panel == null:
+		return
+	var next_vis: bool = (not cart_display_menu_panel.visible) if force_state == null else bool(force_state)
+	cart_display_menu_panel.visible = next_vis
+	if next_vis:
+		if voice_menu_panel:
+			voice_menu_panel.visible = false
+		if coop_menu_panel:
+			coop_menu_panel.visible = false
+		if trader_menu_panel:
+			trader_menu_panel.visible = false
+		_refresh_cart_display_menu_ui()
 	if is_instance_valid(player):
 		player.voice_menu_open = _any_modal_open()
 	if _any_modal_open():
@@ -910,6 +1111,39 @@ func toggle_trader_menu(force_state: Variant = null) -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if Engine.is_editor_hint():
+		return
+	if cart_display_menu_panel != null and cart_display_menu_panel.visible:
+		if event is InputEventKey and event.pressed and not event.echo:
+			var kc_c: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
+			if kc_c == KEY_LEFT or kc_c == KEY_A:
+				if is_instance_valid(cart_display_active_monitor):
+					if cart_display_active_monitor.display_mode == VideoAndAudioSurveillance.CartComputerMonitor.DisplayMode.STILL_PHOTO_GALLERY:
+						cart_display_active_monitor.cycle_still_photo(-1)
+					else:
+						cart_display_active_monitor.cycle_live_camera(-1)
+				_refresh_cart_display_menu_ui()
+				get_viewport().set_input_as_handled()
+			elif kc_c == KEY_RIGHT or kc_c == KEY_D:
+				if is_instance_valid(cart_display_active_monitor):
+					if cart_display_active_monitor.display_mode == VideoAndAudioSurveillance.CartComputerMonitor.DisplayMode.STILL_PHOTO_GALLERY:
+						cart_display_active_monitor.cycle_still_photo(1)
+					else:
+						cart_display_active_monitor.cycle_live_camera(1)
+				_refresh_cart_display_menu_ui()
+				get_viewport().set_input_as_handled()
+			elif kc_c == KEY_1:
+				if is_instance_valid(cart_display_active_monitor):
+					cart_display_active_monitor.set_display_mode(VideoAndAudioSurveillance.CartComputerMonitor.DisplayMode.STILL_PHOTO_GALLERY)
+				_refresh_cart_display_menu_ui()
+				get_viewport().set_input_as_handled()
+			elif kc_c == KEY_2:
+				if is_instance_valid(cart_display_active_monitor):
+					cart_display_active_monitor.set_display_mode(VideoAndAudioSurveillance.CartComputerMonitor.DisplayMode.LIVE_CCTV)
+				_refresh_cart_display_menu_ui()
+				get_viewport().set_input_as_handled()
+			elif kc_c == KEY_ESCAPE:
+				toggle_cart_display_menu(false)
+				get_viewport().set_input_as_handled()
 		return
 	if trader_menu_panel != null and trader_menu_panel.visible:
 		if event is InputEventKey and event.pressed and not event.echo:
@@ -941,8 +1175,11 @@ func toggle_voice_menu(force_state: Variant = null) -> void:
 		return
 	var next_vis: bool = (not voice_menu_panel.visible) if force_state == null else bool(force_state)
 	voice_menu_panel.visible = next_vis
-	if next_vis and trader_menu_panel:
-		trader_menu_panel.visible = false
+	if next_vis:
+		if trader_menu_panel:
+			trader_menu_panel.visible = false
+		if cart_display_menu_panel:
+			cart_display_menu_panel.visible = false
 	if is_instance_valid(player):
 		player.voice_menu_open = _any_modal_open()
 	if _any_modal_open():
@@ -1001,8 +1238,39 @@ func _get_look_target_score(
 		return -1.0
 	return perp_dist + dist * 0.08
 
-## [F] ("interact"): Strictly reserved for PICKING UP items that the player is IN RANGE OF AND LOOKING DIRECTLY AT!
-## Never uses proximity-only fallbacks — evaluates all looked-at pickup targets and selects the one closest to the crosshair ray.
+## Picks up a highlighted item off an 8-Slot Equipment Push Cart into the player's currently selected EMPTY hotbar slot ([1]-[4]).
+## Requires switching to the empty hotbar slot first before pressing [E] (while [LMB] still moves the cart).
+func _pickup_cart_item_into_selected_empty_slot(pc: MallCartSystem, via_key: String = "E") -> bool:
+	if pc == null or not is_instance_valid(pc) or not is_instance_valid(player):
+		return false
+	var peeked := pc.peek_highlighted_item_on_cart()
+	if peeked.is_empty():
+		return false
+	var item_name := str(peeked.get("name", "Equipment"))
+	if not player.is_bare_handed():
+		var cur_in_slot := str(player.get_current_active_item().get("name", "Tool"))
+		GameState.status_message.emit(
+			"Hotbar Slot [%d] holds %s! Switch to an EMPTY (Bare-Hand) hotbar slot [1]–[4] you want to put %s in, then press [%s] to pick it up ([LMB] moves cart)." % [
+				player.active_slot + 1, cur_in_slot, item_name, via_key
+			],
+			Color(1.0, 0.78, 0.35)
+		)
+		return true
+	var taken := pc.take_highlighted_item_from_cart()
+	if not taken.is_empty():
+		player.hotbar_slots[player.active_slot] = taken.duplicate(true)
+		player._refresh_equipped_visuals()
+		GameState.status_message.emit(
+			"Picked up %s [%s] off Cart into Bare-Hand Slot [%d] (%d/8 stored on cart)." % [
+				taken.get("name", "Tool"), via_key, player.active_slot + 1, pc.get_stored_item_count()
+			],
+			Color(1.0, 0.92, 0.42)
+		)
+		return true
+	return false
+
+## [F] ("interact"): Opens the Cart Display Menu (Still Photo Gallery & CCTV) when looking at the Cart Display,
+## or picks up looked-at items in the world!
 func _handle_pickup_interact() -> void:
 	if player.is_floating_essence:
 		GameState.status_message.emit(
@@ -1020,14 +1288,14 @@ func _handle_pickup_interact() -> void:
 	var best_node: Object = null
 	var best_score := 999.0
 
-	# 1. Mounted Cart CCTV Monitor (must be looked at directly!)
+	# 1. Mounted Cart CCTV Monitor -> [F] opens the Cart Display Menu (Still Photo Gallery & CCTV)! ([E] picks up the display!)
 	for mon_node in get_tree().get_nodes_in_group("cart_computer_monitors"):
 		var mon := mon_node as VideoAndAudioSurveillance.CartComputerMonitor
 		if mon and mon.is_mounted_on_cart:
 			var sc := _get_look_target_score(look_origin, look_fwd, mon.global_position, 2.85, 0.25, 0.88)
 			if sc >= 0.0 and sc < best_score:
 				best_score = sc
-				best_kind = "cart_monitor"
+				best_kind = "cart_monitor_menu"
 				best_node = mon
 
 	# 2. Highlighted (looked-at) item on an 8-Slot Equipment Push Cart shelf or exterior hook
@@ -1128,30 +1396,15 @@ func _handle_pickup_interact() -> void:
 				best_kind = "eas_ward"
 				best_node = ward
 
-	# Execute ONLY the single best looked-at pickup candidate!
+	# Execute ONLY the single best looked-at candidate!
 	match best_kind:
-		"cart_monitor":
+		"cart_monitor_menu":
 			var mon := best_node as VideoAndAudioSurveillance.CartComputerMonitor
-			var mon_item := mon.unmount_to_hand_item()
-			if not mon_item.is_empty():
-				if mon.parent_cart != null and mon.parent_cart.has_method("_refresh_push_cart_header_label"):
-					mon.parent_cart.call("_refresh_push_cart_header_label")
-				player.receive_item_from_cart(mon_item)
-				player.play_flashlight_click(true)
-				GameState.status_message.emit(
-					"Picked up Portable CCTV Monitor from Cart into HANDS [F]! ([LMB] Power ON/OFF | [RMB] Cycle Camera Locations | Look at Cart Mount + [G] to Mount Back)",
-					Color(0.45, 0.96, 1.0)
-				)
-				return
+			open_cart_display_menu(mon)
+			return
 		"cart_slot":
 			var pc := best_node as MallCartSystem
-			var taken := pc.take_highlighted_item_from_cart()
-			if not taken.is_empty():
-				player.receive_item_from_cart(taken)
-				GameState.status_message.emit(
-					"Picked up %s [F] off Equipment Push Cart (%d/8 stored on cart)." % [taken.get("name", "Tool"), pc.get_stored_item_count()],
-					Color(1.0, 0.90, 0.42)
-				)
+			if _pickup_cart_item_into_selected_empty_slot(pc, "F"):
 				return
 		"world_drop":
 			var drop := best_node as PlaceableEvidenceActors.WorldDroppedItem
@@ -1234,36 +1487,126 @@ func _handle_pickup_interact() -> void:
 			return
 
 	GameState.status_message.emit(
-		"Look directly at an item within reach and press [F] to pick it up! (Use [E] to Push/Release Carts & interact with world fixtures.)",
+		"Look directly at an item to pick it up ([E] in Empty Slot for Cart Items, [E] for Cart Display, [LMB] to Move Cart)!",
 		Color(0.75, 0.84, 0.94)
 	)
 
-## [E] ("secondary_action"): Strictly reserved for INTERACTING WITH WORLD OBJECTS THAT CANNOT BE PICKED UP
-## (Push/Release Carts, Elevator UP/DOWN Physical Buttons, Rotate Placed Camera +35°, Kick Open Deployed Canisters, Benches, Sauna, Food Court, Trader Chen, Hiding Spots, etc.)!
-## Note: The Cart CCTV Monitor NEVER intercepts [E] — use [F] to pick up the monitor into Hands, [G] to mount it on the cart, [LMB] for Power, and [RMB] to cycle cameras!
+## Called when the player presses [LMB] while their active hotbar slot is an Empty Hand (and not looking at a cart).
+## Interacts with environment objects just like [E]!
+func trigger_empty_hand_world_interact(p: PlayerController) -> void:
+	if p == null or not is_instance_valid(p):
+		return
+	_execute_environment_object_interact("LMB (Empty Hand)")
+
+## [E] ("secondary_action"):
+## 1. Looking at Cart Display (CartComputerMonitor): Picks up the display off the cart into Hands (or mounts it back if holding it)!
+## 2. Looking at an Item on the Cart: Requires switching to the EMPTY slot on the hotbar [1]–[4] you want to put the item in, then [E] picks it up! ([LMB] still moves the cart!)
+## 3. Looking at a World Dropped Item on a table/floor while in Empty Hand: Picks it up into the active empty slot!
+## 4. Interacting with Environment Objects (Elevator Buttons, Kick Open Canister, Pan Camera, Audio Recorder, Benches, Sauna, Food Court, Trader Chen, Breaker, Hiding Spots, etc.)!
 func _handle_world_object_interact() -> void:
 	var ppos := player.global_position
 	var look_cam := player.main_camera if player.main_camera else null
 	var look_origin := look_cam.global_position if look_cam else (ppos + Vector3(0.0, 1.4, 0.0))
 	var look_fwd := (-look_cam.global_transform.basis.z.normalized()) if look_cam else (-player.global_transform.basis.z.normalized())
 
-	# 1. HIGHEST PRIORITY: If the player is ALREADY pushing a cart, pressing [E] IMMEDIATELY releases/parks that cart!
-	#    (Unless looking straight up at the Light Cart's overhead floodlight lamp head to toggle the lamp!)
-	var detached_any := false
-	for node in get_tree().get_nodes_in_group("mall_carts"):
-		var c := node as MallCartSystem
-		if c and c.is_attached_to_player and c.attached_player == player:
-			if c.cart_type == "LightCart":
+	if not player.is_floating_essence:
+		# 1. Looking at Cart Display (`CartComputerMonitor`): [E] picks up the display off the cart into Hands (or mounts it back if holding it)!
+		var best_mon: VideoAndAudioSurveillance.CartComputerMonitor = null
+		var best_mon_sc := 999.0
+		for mon_node in get_tree().get_nodes_in_group("cart_computer_monitors"):
+			var mon := mon_node as VideoAndAudioSurveillance.CartComputerMonitor
+			if mon:
+				var sc := _get_look_target_score(look_origin, look_fwd, mon.global_position, 2.85, 0.26, 0.88)
+				if sc >= 0.0 and sc < best_mon_sc:
+					best_mon_sc = sc
+					best_mon = mon
+		if best_mon != null:
+			if best_mon.is_mounted_on_cart:
+				if not player.require_bare_hands_for_action("unmounting the Cart Display"):
+					return
+				var mon_item := best_mon.unmount_to_hand_item()
+				if not mon_item.is_empty():
+					if best_mon.parent_cart != null and best_mon.parent_cart.has_method("_refresh_push_cart_header_label"):
+						best_mon.parent_cart.call("_refresh_push_cart_header_label")
+					player.receive_item_from_cart(mon_item)
+					player.play_flashlight_click(true)
+					GameState.status_message.emit(
+						"Picked up Cart Display into Bare-Hand Slot [%d] [E]! ([LMB] Display Menu | [RMB] Cycle Photos/Cameras | [G/E] on Cart Mount to Remount)" % (player.active_slot + 1),
+						Color(0.45, 0.96, 1.0)
+					)
+					return
+			elif str(player.get_current_active_item().get("id", "")) == "cctv_monitor":
+				best_mon.mount_from_hand_item(player.get_current_active_item())
+				if best_mon.parent_cart != null and best_mon.parent_cart.has_method("_refresh_push_cart_header_label"):
+					best_mon.parent_cart.call("_refresh_push_cart_header_label")
+				player.hotbar_slots[player.active_slot] = {}
+				player._refresh_equipped_visuals()
+				player.play_flashlight_click(true)
+				GameState.status_message.emit(
+					"Mounted Cart Display back onto Push Cart [E] (Slot [%d] is now Bare Hands)! ([RMB/F] Open Photo Gallery & CCTV Menu | [E] Pick Up Display | [LMB] Move Cart)" % (player.active_slot + 1),
+					Color(0.45, 0.96, 1.0)
+				)
+				return
+
+		# 2. Looking at a highlighted item on an 8-Slot Equipment Push Cart:
+		#    Requires switching to the EMPTY hotbar slot [1]–[4] you want to put the item in, then [E] picks it up!
+		var best_pc: MallCartSystem = null
+		var best_pc_sc := 999.0
+		for pc_node in get_tree().get_nodes_in_group("push_carts"):
+			var pc := pc_node as MallCartSystem
+			if pc and ppos.distance_to(pc.global_position) <= 2.95:
+				if pc.highlighted_take_slot >= 0 and pc.highlighted_take_slot < pc.cart_slot_items.size() and not pc.cart_slot_items[pc.highlighted_take_slot].is_empty():
+					var slot_world := pc.to_global(MallCartSystem.PUSH_CART_SLOT_OFFSETS[pc.highlighted_take_slot] + Vector3(0.0, 0.08, 0.0))
+					var sc := _get_look_target_score(look_origin, look_fwd, slot_world, 2.85, 0.25, 0.88)
+					if sc >= 0.0 and sc < best_pc_sc:
+						best_pc_sc = sc
+						best_pc = pc
+				elif pc.highlighted_hook_take_slot >= 0 and pc.highlighted_hook_take_slot < pc.exterior_hook_items.size() and not pc.exterior_hook_items[pc.highlighted_hook_take_slot].is_empty():
+					var hook_world := pc.to_global(MallCartSystem.EXTERIOR_HOOK_OFFSETS[pc.highlighted_hook_take_slot])
+					var sc := _get_look_target_score(look_origin, look_fwd, hook_world, 2.85, 0.26, 0.88)
+					if sc >= 0.0 and sc < best_pc_sc:
+						best_pc_sc = sc
+						best_pc = pc
+		if best_pc != null:
+			if _pickup_cart_item_into_selected_empty_slot(best_pc, "E"):
+				return
+
+		# 3. If Empty Hand is active and the player is looking directly at a WorldDroppedItem on a table/floor, [E] picks it up into the Empty Hand slot!
+		if player.is_empty_hand_active():
+			var best_drop: PlaceableEvidenceActors.WorldDroppedItem = null
+			var best_drop_sc := 999.0
+			for d_node in get_tree().get_nodes_in_group("world_dropped_items"):
+				var drop := d_node as PlaceableEvidenceActors.WorldDroppedItem
+				if drop:
+					var sc := _get_look_target_score(look_origin, look_fwd, drop.global_position + Vector3(0.0, 0.12, 0.0), 2.85, 0.28, 0.88)
+					if sc >= 0.0 and sc < best_drop_sc:
+						best_drop_sc = sc
+						best_drop = drop
+			if best_drop != null:
+				player.pickup_world_item(best_drop)
+				return
+
+	_execute_environment_object_interact("E")
+
+## Executes environment object interactions (shared between [E] and [LMB] when using the Empty Hand!).
+## Note: Moving/parking the cart is bound to [LMB] (`PlayerController._handle_tool_and_hotbar_inputs`).
+func _execute_environment_object_interact(via_label: String = "E") -> void:
+	var ppos := player.global_position
+	var look_cam := player.main_camera if player.main_camera else null
+	var look_origin := look_cam.global_position if look_cam else (ppos + Vector3(0.0, 1.4, 0.0))
+	var look_fwd := (-look_cam.global_transform.basis.z.normalized()) if look_cam else (-player.global_transform.basis.z.normalized())
+
+	# 1. Looking up at the Wheeled Light Cart's overhead floodlight lamp head toggles its floodlight switch!
+	if not player.is_floating_essence:
+		for node in get_tree().get_nodes_in_group("mall_carts"):
+			var c := node as MallCartSystem
+			if c and c.cart_type == "LightCart" and ppos.distance_to(c.global_position) < 2.85:
 				var to_lamp := ((c.global_position + Vector3(0.0, 1.55, 0.0)) - look_origin).normalized()
 				if look_fwd.dot(to_lamp) > 0.72:
-					c.toggle_floodlight("Player Switch [E]")
+					c.toggle_floodlight("Player Switch [%s]" % via_label)
 					return
-			c.detach_from_player(false)
-			detached_any = true
-	if detached_any:
-		return
 
-	# 2. If standing at either of the 2 Spaced-Out Physical Elevator Buttons (Left ▲ UP Button or Right ▼ DOWN Button) or a Call Pedestal, press it with [E]!
+	# 2. If standing at either of the 2 Spaced-Out Physical Elevator Buttons (Left ▲ UP Button or Right ▼ DOWN Button) or a Call Pedestal, press it!
 	if is_instance_valid(freight_elevator):
 		var cab_up_pos := freight_elevator.to_global(Vector3(-freight_elevator.cab_width * 0.5 + 0.45, freight_elevator.current_cab_y, 0.0))
 		var cab_down_pos := freight_elevator.to_global(Vector3(freight_elevator.cab_width * 0.5 - 0.45, freight_elevator.current_cab_y, 0.0))
@@ -1273,7 +1616,7 @@ func _handle_world_object_interact() -> void:
 			freight_elevator.activate_elevator_for_player(player)
 			return
 
-	# 4. If standing near an EctoplasmCanisterTrap set on the floor (<= 2.6m), pressing [E] KICKS IT & OPENS IT to start sucking the ghost in!
+	# 3. If standing near an EctoplasmCanisterTrap set on the floor (<= 2.6m), KICKS IT & OPENS IT to start sucking the ghost in!
 	if not player.is_floating_essence:
 		for can_node in get_tree().get_nodes_in_group("ectoplasm_canisters"):
 			var can_trap := can_node as PlaceableEvidenceActors.EctoplasmCanisterTrap
@@ -1282,7 +1625,7 @@ func _handle_world_object_interact() -> void:
 				can_trap.kick_and_open(kick_dir)
 				return
 
-	# 5. If standing near a PlacedVideoCameraActor on the floor (<= 2.4m), pressing [E] attaches a carried Tripod Stand or pans its motorized head (+35°)!
+	# 4. If standing near a PlacedVideoCameraActor on the floor (<= 2.4m), attaches a carried Tripod Stand or pans its motorized head (+35°)!
 	if not player.is_floating_essence:
 		for cam_node in get_tree().get_nodes_in_group("placed_video_cameras"):
 			var pcam := cam_node as VideoAndAudioSurveillance.PlacedVideoCameraActor
@@ -1293,7 +1636,7 @@ func _handle_world_object_interact() -> void:
 				pcam.pan_camera(35.0)
 				return
 
-	# 6. If standing near a ParanormalAudioRecorderActor on the floor (<= 2.4m), pressing [E] triggers EVP Playback (+$75 Bounty & Tell)!
+	# 5. If standing near a ParanormalAudioRecorderActor on the floor (<= 2.4m), triggers EVP Playback (+$75 Bounty & Tell)!
 	if not player.is_floating_essence:
 		for rec_node in get_tree().get_nodes_in_group("audio_recorders"):
 			var rec := rec_node as VideoAndAudioSurveillance.ParanormalAudioRecorderActor
@@ -1301,37 +1644,13 @@ func _handle_world_object_interact() -> void:
 				rec.trigger_playback(true)
 				return
 
-	# 7. If standing near a UVWallStencilActor (<= 2.4m), pressing [E] cycles its glowing wayfinding symbol!
+	# 6. If standing near a UVWallStencilActor (<= 2.4m), cycles its glowing wayfinding symbol!
 	if not player.is_floating_essence:
 		for st_node in get_tree().get_nodes_in_group("uv_wall_stencils"):
 			var st := st_node as ExpandedMallGadgets.UVWallStencilActor
 			if st and ppos.distance_to(st.global_position) < 2.4:
 				st.cycle_symbol()
 				return
-
-	# 8. Attach/Push the Cart (Push Cart OR Light Cart) within 2.85m that the player is looking at (or closest) — or toggle Light Cart floodlight if aiming up at its lamp!
-	if not player.is_floating_essence:
-		var best_cart: MallCartSystem = null
-		var best_cart_score := 999.0
-		for node in get_tree().get_nodes_in_group("mall_carts"):
-			var c := node as MallCartSystem
-			if c:
-				var d := ppos.distance_to(c.global_position)
-				if d < 2.85:
-					var to_c := (c.global_position + Vector3(0.0, 0.9, 0.0)) - look_origin
-					var align := look_fwd.dot(to_c.normalized())
-					var score := d - maxf(0.0, align) * 1.25
-					if score < best_cart_score:
-						best_cart_score = score
-						best_cart = c
-		if best_cart:
-			if best_cart.cart_type == "LightCart":
-				var to_lamp := ((best_cart.global_position + Vector3(0.0, 1.55, 0.0)) - look_origin).normalized()
-				if look_fwd.dot(to_lamp) > 0.72:
-					best_cart.toggle_floodlight("Player Switch [E]")
-					return
-			best_cart.toggle_attach(player)
-			return
 
 	# 9. Concourse Rest Bench (-6.5, 0, 6.5) -> 3rd-Person Rest
 	if ppos.distance_to(Vector3(-6.5, 0.0, 6.5)) < 3.2 or ppos.distance_to(Vector3(-4.5, 0.0, 4.5)) < 3.0:
@@ -1369,7 +1688,7 @@ func _handle_world_object_interact() -> void:
 			player.start_eating_at_table(eat_seat, eat_look, 5.0)
 		return
 
-	# 11B. Animation Comparison Showcase Models (Look at model within 3.8m and press [E] to cycle animations!)
+	# 11B. Animation Comparison Showcase Models (Look at model within 3.8m and press [E] or [LMB] to cycle animations!)
 	for comp_node in get_tree().get_nodes_in_group("anim_comparison_models"):
 		var cn := comp_node as Node3D
 		if cn and ppos.distance_to(cn.global_position) <= 3.8:
@@ -1381,7 +1700,7 @@ func _handle_world_object_interact() -> void:
 					cn.set_meta("npc_name", "Animation Showcase (%s)" % next_a)
 					var lbl: Label3D = cn.get_meta("anim_label", null) as Label3D
 					if lbl:
-						lbl.text = "ACTIVE ANIMATION: %s\n[Look + Press E to Cycle All 8 Animations]" % next_a
+						lbl.text = "ACTIVE ANIMATION: %s\n[Look + Press E / LMB to Cycle All 8 Animations]" % next_a
 					GameState.status_message.emit(
 						"Animation Showcase switched to: %s (Look-At IK Active!)" % next_a,
 						Color(0.55, 0.96, 1.0)
@@ -1415,18 +1734,20 @@ func _handle_world_object_interact() -> void:
 				new_run
 			)
 			GameState.status_message.emit(
-				"Escalator Breaker Toggled [E]! South Escalator is now %s (Walk directly onto steps to ride/climb to Floor 2!)." % ("MOTORIZED (2.15 m/s)" if new_run else "STALLED WALKABLE STAIRS"),
+				"Escalator Breaker Toggled [%s]! South Escalator is now %s (Walk directly onto steps to ride/climb to Floor 2!)." % [
+					via_label,
+					"MOTORIZED (2.15 m/s)" if new_run else "STALLED WALKABLE STAIRS"
+				],
 				Color(0.45, 0.95, 1.0)
 			)
 		return
 
-	# 14. Fitting Room Hiding Booth (24.5, 0.0, -64.0)
-	if ppos.distance_to(Vector3(24.5, 0.0, -64.0)) < 3.0 or ppos.distance_to(Vector3(18.5, 0.0, -5.2)) < 2.8:
-		var witnessed := (store_ghost_east.current_phase == StoreGhost.GhostPhase.VISIBLE_HUNT and store_ghost_east.global_position.distance_to(ppos) < 5.0)
-		player.is_hidden_without_witness = not witnessed
-		var hide_target := Vector3(24.5, 0.0, -64.0) if ppos.z < -30.0 else Vector3(18.5, 0.0, -5.2)
-		player.enter_contextual_third_person(hide_target, "Hidden in Fitting Room Booth (%s)" % ("WITNESSED!" if witnessed else "Undetected"))
-		return
+	# 14. MallHidingSpot Actors (All Fitting Rooms, Circular Clothing Racks, Sauna Booths, Sleep Pods, & Utility Closets in group "hiding_spots")
+	for hs_node in get_tree().get_nodes_in_group("hiding_spots"):
+		var hs := hs_node as MallHidingSpot
+		if hs and ppos.distance_to(hs.global_position) < 2.9:
+			if hs.try_toggle_hide(player):
+				return
 
 	# 15. Store East_F0_02 Ledger & Peaceful Lore Resolution Stand (25.5, 0.0, -54.5)
 	if ppos.distance_to(Vector3(25.5, 0.0, -54.5)) < 4.2 or ppos.distance_to(Vector3(19.5, 0.0, 2.2)) < 3.4:
@@ -1457,7 +1778,7 @@ func _handle_world_object_interact() -> void:
 		return
 
 	GameState.status_message.emit(
-		"Step closer to a Cart, Cart CCTV Monitor, Elevator Button, Deployed Canister, Bench, Sauna, Trader Chen, or Breaker and press [E]! (Use [F] to pick up items.)",
+		"Step closer to an Environment Object ([E] or [LMB] in Empty Hand), or look at Cart ([LMB] Move Cart | [E] Pick Up Display or Item into Empty Slot)!",
 		Color(0.75, 0.82, 0.9)
 	)
 
@@ -1589,56 +1910,13 @@ func _build_hud_and_journal() -> void:
 		hotbar_slot_names.append(name_lbl)
 		hotbar_slot_subs.append(sub_lbl)
 
-	# Pseudo-5th "HANDS" Indicator Square next to the 4 hotbar squares
+	# Strict 4-Slot Hotbar [1]–[4] (5th Hands-Only slot removed — any empty slot is Bare Hands!)
 	hand_slot_panel = PanelContainer.new()
-	hand_slot_panel.custom_minimum_size = Vector2(114, 92)
+	hand_slot_panel.visible = false
 	hand_slot_style = StyleBoxFlat.new()
-	hand_slot_style.bg_color = Color(0.07, 0.09, 0.12, 0.72)
-	hand_slot_style.border_width_left = 2
-	hand_slot_style.border_width_top = 2
-	hand_slot_style.border_width_right = 2
-	hand_slot_style.border_width_bottom = 2
-	hand_slot_style.border_color = Color(0.28, 0.30, 0.35, 0.75)
-	hand_slot_style.corner_radius_top_left = 6
-	hand_slot_style.corner_radius_top_right = 6
-	hand_slot_style.corner_radius_bottom_left = 6
-	hand_slot_style.corner_radius_bottom_right = 6
-	hand_slot_style.content_margin_left = 6
-	hand_slot_style.content_margin_right = 6
-	hand_slot_style.content_margin_top = 4
-	hand_slot_style.content_margin_bottom = 4
-	hand_slot_panel.add_theme_stylebox_override("panel", hand_slot_style)
-
-	var h_vbox := VBoxContainer.new()
-	h_vbox.add_theme_constant_override("separation", 2)
-	hand_slot_panel.add_child(h_vbox)
-
-	var h_title := Label.new()
-	h_title.text = "[HANDS (5th)]"
-	h_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	h_title.add_theme_font_size_override("font_size", 10)
-	h_title.modulate = Color(1.0, 0.80, 0.42)
-	h_vbox.add_child(h_title)
-
 	hand_slot_icon = Label.new()
-	hand_slot_icon.text = "[ - ]"
-	hand_slot_icon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hand_slot_icon.add_theme_font_size_override("font_size", 16)
-	h_vbox.add_child(hand_slot_icon)
-
 	hand_slot_name = Label.new()
-	hand_slot_name.text = "FREE"
-	hand_slot_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hand_slot_name.add_theme_font_size_override("font_size", 11)
-	h_vbox.add_child(hand_slot_name)
-
 	hand_slot_sub = Label.new()
-	hand_slot_sub.text = "1-4 / Wheel"
-	hand_slot_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hand_slot_sub.add_theme_font_size_override("font_size", 9)
-	h_vbox.add_child(hand_slot_sub)
-
-	hotbar_gui_container.add_child(hand_slot_panel)
 
 	journal_panel = PanelContainer.new()
 	journal_panel.set_anchors_preset(Control.PRESET_CENTER)
@@ -1925,8 +2203,210 @@ func _build_hud_and_journal() -> void:
 	close_trader_btn.pressed.connect(func() -> void: toggle_trader_menu(false))
 	tr_vbox.add_child(close_trader_btn)
 
+	# Cart Display Menu — Still Photo Gallery & Live CCTV Surveillance ([RMB / F] on Cart Display)
+	cart_display_menu_panel = PanelContainer.new()
+	cart_display_menu_panel.set_anchors_preset(Control.PRESET_CENTER)
+	cart_display_menu_panel.offset_left = -380
+	cart_display_menu_panel.offset_right = 380
+	cart_display_menu_panel.offset_top = -285
+	cart_display_menu_panel.offset_bottom = 285
+	cart_display_menu_panel.visible = false
+	cart_display_menu_panel.add_theme_stylebox_override("panel", vm_style)
+	root_ctrl.add_child(cart_display_menu_panel)
+
+	var cd_vbox := VBoxContainer.new()
+	cd_vbox.add_theme_constant_override("separation", 8)
+	cart_display_menu_panel.add_child(cd_vbox)
+
+	cart_display_title_lbl = Label.new()
+	cart_display_title_lbl.text = "CART DISPLAY TERMINAL — STILL PHOTO GALLERY & LIVE CCTV"
+	cart_display_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cart_display_title_lbl.add_theme_font_size_override("font_size", 18)
+	cart_display_title_lbl.modulate = Color(1.0, 0.88, 0.38)
+	cd_vbox.add_child(cart_display_title_lbl)
+
+	cart_display_status_lbl = Label.new()
+	cart_display_status_lbl.text = "Browse photos taken with the Still Camera or view Live CCTV Camera Feeds:"
+	cart_display_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cart_display_status_lbl.add_theme_font_size_override("font_size", 13)
+	cart_display_status_lbl.modulate = Color(0.75, 0.94, 1.0)
+	cd_vbox.add_child(cart_display_status_lbl)
+
+	var preview_frame := PanelContainer.new()
+	preview_frame.custom_minimum_size = Vector2(540, 310)
+	preview_frame.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var pf_style := StyleBoxFlat.new()
+	pf_style.bg_color = Color(0.03, 0.04, 0.06, 0.98)
+	pf_style.border_width_left = 2
+	pf_style.border_width_top = 2
+	pf_style.border_width_right = 2
+	pf_style.border_width_bottom = 2
+	pf_style.border_color = Color(0.35, 0.85, 0.95, 0.9)
+	preview_frame.add_theme_stylebox_override("panel", pf_style)
+	cd_vbox.add_child(preview_frame)
+
+	cart_photo_preview_rect = TextureRect.new()
+	cart_photo_preview_rect.custom_minimum_size = Vector2(528, 298)
+	cart_photo_preview_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	cart_photo_preview_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	preview_frame.add_child(cart_photo_preview_rect)
+
+	cart_photo_meta_lbl = Label.new()
+	cart_photo_meta_lbl.text = "No still photos captured yet — equip the Still Photo Camera and press [LMB] to snap photos!"
+	cart_photo_meta_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cart_photo_meta_lbl.add_theme_font_size_override("font_size", 13)
+	cart_photo_meta_lbl.modulate = Color(1.0, 0.92, 0.55)
+	cd_vbox.add_child(cart_photo_meta_lbl)
+
+	var nav_row := HBoxContainer.new()
+	nav_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	nav_row.add_theme_constant_override("separation", 10)
+	cd_vbox.add_child(nav_row)
+
+	cart_display_prev_btn = Button.new()
+	cart_display_prev_btn.text = "< Prev [A / Left]"
+	cart_display_prev_btn.custom_minimum_size = Vector2(185, 36)
+	cart_display_prev_btn.pressed.connect(func() -> void:
+		if is_instance_valid(cart_display_active_monitor):
+			if cart_display_active_monitor.display_mode == VideoAndAudioSurveillance.CartComputerMonitor.DisplayMode.STILL_PHOTO_GALLERY:
+				cart_display_active_monitor.cycle_still_photo(-1)
+			else:
+				cart_display_active_monitor.cycle_live_camera(-1)
+		_refresh_cart_display_menu_ui()
+	)
+	nav_row.add_child(cart_display_prev_btn)
+
+	cart_display_mode_btn = Button.new()
+	cart_display_mode_btn.text = "[1 / 2] Switch Mode: Still Photo Gallery / Live CCTV"
+	cart_display_mode_btn.custom_minimum_size = Vector2(310, 36)
+	cart_display_mode_btn.modulate = Color(1.0, 0.90, 0.45)
+	cart_display_mode_btn.pressed.connect(func() -> void:
+		if is_instance_valid(cart_display_active_monitor):
+			cart_display_active_monitor.toggle_display_mode()
+		_refresh_cart_display_menu_ui()
+	)
+	nav_row.add_child(cart_display_mode_btn)
+
+	cart_display_next_btn = Button.new()
+	cart_display_next_btn.text = "Next [D / Right] >"
+	cart_display_next_btn.custom_minimum_size = Vector2(185, 36)
+	cart_display_next_btn.pressed.connect(func() -> void:
+		if is_instance_valid(cart_display_active_monitor):
+			if cart_display_active_monitor.display_mode == VideoAndAudioSurveillance.CartComputerMonitor.DisplayMode.STILL_PHOTO_GALLERY:
+				cart_display_active_monitor.cycle_still_photo(1)
+			else:
+				cart_display_active_monitor.cycle_live_camera(1)
+		_refresh_cart_display_menu_ui()
+	)
+	nav_row.add_child(cart_display_next_btn)
+
+	var act_row := HBoxContainer.new()
+	act_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	act_row.add_theme_constant_override("separation", 10)
+	cd_vbox.add_child(act_row)
+
+	cart_display_power_btn = Button.new()
+	cart_display_power_btn.text = "Toggle Display Power ON/OFF"
+	cart_display_power_btn.custom_minimum_size = Vector2(220, 34)
+	cart_display_power_btn.pressed.connect(func() -> void:
+		if is_instance_valid(cart_display_active_monitor):
+			cart_display_active_monitor.toggle_monitor_power()
+		_refresh_cart_display_menu_ui()
+	)
+	act_row.add_child(cart_display_power_btn)
+
+	var pickup_disp_btn := Button.new()
+	pickup_disp_btn.text = "[E] Pick Up Display Off Cart Into Hands"
+	pickup_disp_btn.custom_minimum_size = Vector2(270, 34)
+	pickup_disp_btn.modulate = Color(0.55, 0.96, 1.0)
+	pickup_disp_btn.pressed.connect(func() -> void:
+		if is_instance_valid(cart_display_active_monitor) and cart_display_active_monitor.is_mounted_on_cart and is_instance_valid(player):
+			var mon_item := cart_display_active_monitor.unmount_to_hand_item()
+			if not mon_item.is_empty():
+				if cart_display_active_monitor.parent_cart != null and cart_display_active_monitor.parent_cart.has_method("_refresh_push_cart_header_label"):
+					cart_display_active_monitor.parent_cart.call("_refresh_push_cart_header_label")
+				player.receive_item_from_cart(mon_item)
+				player.play_flashlight_click(true)
+				toggle_cart_display_menu(false)
+	)
+	act_row.add_child(pickup_disp_btn)
+
+	var close_cd_btn := Button.new()
+	close_cd_btn.text = "[Esc] Close Display Menu"
+	close_cd_btn.custom_minimum_size = Vector2(190, 34)
+	close_cd_btn.modulate = Color(0.85, 0.75, 0.75)
+	close_cd_btn.pressed.connect(func() -> void: toggle_cart_display_menu(false))
+	act_row.add_child(close_cd_btn)
+
 	if is_instance_valid(campaign_expansion):
 		campaign_expansion.build_briefing_and_endgame_ui(root_ctrl)
+
+func _refresh_cart_display_menu_ui() -> void:
+	if cart_display_menu_panel == null:
+		return
+	var mon := cart_display_active_monitor
+	var total_photos := GameState.captured_still_photos.size()
+	var in_photo_mode := true
+	if is_instance_valid(mon):
+		in_photo_mode = (mon.display_mode == VideoAndAudioSurveillance.CartComputerMonitor.DisplayMode.STILL_PHOTO_GALLERY)
+		if cart_display_power_btn:
+			cart_display_power_btn.text = "Display Power: %s (Click to Toggle)" % ("ON" if mon.is_monitor_powered_on else "OFF")
+	if cart_display_mode_btn:
+		cart_display_mode_btn.text = (
+			"Mode: STILL PHOTO GALLERY (%d) — Click for Live CCTV" % total_photos
+			if in_photo_mode
+			else "Mode: LIVE CCTV CAMERAS — Click for Still Photo Gallery (%d)" % total_photos
+		)
+	if in_photo_mode:
+		if cart_display_status_lbl:
+			cart_display_status_lbl.text = "STILL CAMERA PHOTO GALLERY (%d Captured) — Use [< Prev / A] & [Next > / D] to Browse Photos:" % total_photos
+		if total_photos <= 0:
+			if cart_photo_preview_rect:
+				cart_photo_preview_rect.texture = null
+			if cart_photo_meta_lbl:
+				cart_photo_meta_lbl.text = "No still photos taken yet! Equip the Still Photo Camera and press [LMB] to snap photos."
+		else:
+			var p_idx := posmod(mon.active_photo_idx if is_instance_valid(mon) else (total_photos - 1), total_photos)
+			var entry: Dictionary = GameState.captured_still_photos[p_idx]
+			if cart_photo_preview_rect:
+				cart_photo_preview_rect.texture = entry.get("texture", null) as Texture2D
+			var stars := int(entry.get("stars", 0))
+			var star_str := "★".repeat(stars) + "☆".repeat(maxi(0, 3 - stars))
+			var reward := int(entry.get("reward", 0))
+			if cart_photo_meta_lbl:
+				cart_photo_meta_lbl.text = "PHOTO #%d / %d  |  %s  |  %s  |  %s" % [
+					p_idx + 1,
+					total_photos,
+					str(entry.get("title", "Still Photo")),
+					star_str,
+					("+$%d Bounty" % reward) if reward > 0 else "Logged Exposure"
+				]
+	else:
+		var cams: Array = mon._get_placed_cameras() if is_instance_valid(mon) else []
+		if cart_display_status_lbl:
+			cart_display_status_lbl.text = "LIVE CCTV SURVEILLANCE (%d Active Cameras) — Use [< Prev / A] & [Next > / D] to Switch Camera:" % cams.size()
+		if not is_instance_valid(mon) or mon.cctv_viewport == null:
+			if cart_photo_preview_rect:
+				cart_photo_preview_rect.texture = null
+			if cart_photo_meta_lbl:
+				cart_photo_meta_lbl.text = "NO SIGNAL — Place a Video Surveillance Camera [LMB / G] in a store or hallway!"
+		else:
+			if cart_photo_preview_rect:
+				cart_photo_preview_rect.texture = mon.cctv_viewport.get_texture()
+			if cams.is_empty():
+				if cart_photo_meta_lbl:
+					cart_photo_meta_lbl.text = "LIVE FEED: %s" % mon._feed_source_label
+			else:
+				var c_idx := posmod(mon.active_cam_idx, cams.size())
+				var active_cam := cams[c_idx] as VideoAndAudioSurveillance.PlacedVideoCameraActor
+				if cart_photo_meta_lbl:
+					cart_photo_meta_lbl.text = "LIVE CAM #%d / %d: CAM %02d [%s] (%s)" % [
+						c_idx + 1,
+						cams.size(),
+						active_cam.camera_index,
+						active_cam.store_id,
+						"Tripod 1.45m" if active_cam.is_on_tripod_stand else "Floor/Shelf"
+					]
 
 func _refresh_trader_menu_ui() -> void:
 	if trader_menu_panel == null or trader_buttons.size() < 10 or not is_instance_valid(player):
@@ -2114,9 +2594,9 @@ func _refresh_hud() -> void:
 		"[b]Vitality:[/b] HP %.0f/100 | Stamina %.0f/100 | [color=#ff99cc]Sauna Ward/Anchor:[/color] %s | [b]View:[/b] %s\n" % [
 			player.health, player.stamina, ward_str, player.contextual_reason
 		] +
-		"[b]4-Slot Hotbar + Hands:[/b] %s\n" % player.get_hotbar_bar_summary() +
+		"[b]4-Slot Hotbar (Empty = Bare Hands):[/b] %s\n" % player.get_hotbar_bar_summary() +
 		"[b]Active Hand/Tool [%s]:[/b] [color=#ffe680]%s[/color]\n" % [
-			cur_item.get("name", "Empty Hands"), player.get_active_tool_mode_text()
+			cur_item.get("name", "Bare Hands"), player.get_active_tool_mode_text()
 		] +
 		"[b]Doorway Seal [East_F0_02]:[/b] %s | [b]Wheeled Light Cart [E]:[/b] %s (%.0f%%)\n" % [
 			seal_text,
@@ -2124,7 +2604,7 @@ func _refresh_hud() -> void:
 			light_cart.battery_percent if is_instance_valid(light_cart) else 0.0
 		] +
 		"[b]East_F0_02 (Arthur):[/b] %s | [b]West_F1_03 (Evelyn):[/b] %s\n" % [east_status, west_tell] +
-		"[color=#aaaaaa][LMB] Use/Power | [RMB] Alt/Next Cam/NV | [F] Pick Up Item/Monitor | [G] Drop/Place/Mount | [E] Push/Release Cart & World Interact[/color]"
+		"[color=#aaaaaa][LMB] Grab/Push Cart (Bare Hands) / Use Tool | [E] Pick Up Item (Bare Hands) & World Interact | [RMB/F] Cart Photo Menu | [G] Drop/Place[/color]"
 	)
 
 	if coop_hud_label:
@@ -2142,7 +2622,7 @@ func _refresh_hud() -> void:
 					pid,
 					" HOST" if pid == 1 else "",
 					player.health,
-					"ECTOPLASM" if player.is_floating_essence else str(cur_item.get("short_label", "READY"))
+					"ECTOPLASM" if player.is_floating_essence else str(cur_item.get("short_label", "BARE HANDS"))
 				])
 			elif players_by_peer.has(pid) and is_instance_valid(players_by_peer[pid]):
 				var rp := players_by_peer[pid] as PlayerController
@@ -2175,37 +2655,49 @@ func _refresh_hud() -> void:
 func _refresh_hotbar_gui() -> void:
 	if hotbar_slot_panels.size() < 4 or not is_instance_valid(player):
 		return
-	var hands_busy := not player.hand_slot_item.is_empty()
+	var pushing_cart := player.is_pushing_cart()
 
 	for i in range(4):
 		var item: Dictionary = player.hotbar_slots[i]
-		var is_active := (not hands_busy and player.active_slot == i and not player.is_floating_essence)
+		var is_active := (player.active_slot == i and not player.is_floating_essence)
 		var style := hotbar_slot_styles[i]
 
 		if item.is_empty():
-			hotbar_slot_icons[i].text = "[   ]"
-			hotbar_slot_icons[i].modulate = Color(0.45, 0.52, 0.60)
-			hotbar_slot_names[i].text = "EMPTY"
-			hotbar_slot_names[i].modulate = Color(0.55, 0.62, 0.70)
-			hotbar_slot_subs[i].text = "---"
-			hotbar_slot_subs[i].modulate = Color(0.55, 0.62, 0.70)
+			if is_active and pushing_cart:
+				hotbar_slot_icons[i].text = "[CART]"
+				hotbar_slot_icons[i].modulate = Color(1.0, 0.88, 0.35)
+				hotbar_slot_names[i].text = "PUSHING CART"
+				hotbar_slot_names[i].modulate = Color(1.0, 0.96, 0.72)
+				hotbar_slot_subs[i].text = "[LMB] Park (Locked)"
+				hotbar_slot_subs[i].modulate = Color(1.0, 0.82, 0.38)
+			else:
+				hotbar_slot_icons[i].text = "[HANDS]"
+				hotbar_slot_icons[i].modulate = Color(0.55, 0.92, 1.0) if is_active else Color(0.45, 0.52, 0.60)
+				hotbar_slot_names[i].text = "BARE HANDS"
+				hotbar_slot_names[i].modulate = Color(1.0, 1.0, 1.0) if is_active else Color(0.55, 0.62, 0.70)
+				hotbar_slot_subs[i].text = "LMB Cart / E Use" if is_active else "Empty Slot"
+				hotbar_slot_subs[i].modulate = Color(0.65, 0.95, 0.85) if is_active else Color(0.55, 0.62, 0.70)
 		else:
 			var accent: Color = item.get("accent_color", Color(0.45, 0.90, 1.0))
 			var is_on: bool = bool(item.get("powered_on", true))
 			var can_toggle: bool = bool(item.get("can_power_toggle", false))
+			var is_bulky := not bool(item.get("can_store_in_hotbar", true))
 			hotbar_slot_icons[i].text = str(item.get("icon_symbol", "[*]"))
-			hotbar_slot_icons[i].modulate = accent if (not can_toggle or is_on) else accent.darkened(0.48)
+			hotbar_slot_icons[i].modulate = Color(1.0, 0.80, 0.32) if is_bulky else (accent if (not can_toggle or is_on) else accent.darkened(0.48))
 			hotbar_slot_names[i].text = str(item.get("short_label", item.get("name", "TOOL")))
-			hotbar_slot_names[i].modulate = Color(1.0, 1.0, 1.0) if is_active else Color(0.84, 0.90, 0.96)
+			hotbar_slot_names[i].modulate = Color(1.0, 0.95, 0.78) if is_bulky else (Color(1.0, 1.0, 1.0) if is_active else Color(0.84, 0.90, 0.96))
 			hotbar_slot_subs[i].text = player.get_slot_subtext(item)
-			if can_toggle:
+			if is_bulky:
+				hotbar_slot_subs[i].modulate = Color(1.0, 0.78, 0.35)
+			elif can_toggle:
 				hotbar_slot_subs[i].modulate = Color(0.38, 1.0, 0.65) if is_on else Color(0.55, 0.62, 0.70)
 			else:
 				hotbar_slot_subs[i].modulate = Color(0.75, 0.85, 0.95)
 
 		if is_active:
-			style.bg_color = Color(0.14, 0.24, 0.34, 0.95)
-			style.border_color = Color(0.38, 0.96, 1.0, 1.0)
+			var is_bulky_active := (not item.is_empty() and not bool(item.get("can_store_in_hotbar", true)))
+			style.bg_color = Color(0.26, 0.17, 0.06, 0.96) if (is_bulky_active or pushing_cart) else Color(0.14, 0.24, 0.34, 0.95)
+			style.border_color = Color(1.0, 0.78, 0.28, 1.0) if (is_bulky_active or pushing_cart) else Color(0.38, 0.96, 1.0, 1.0)
 			style.border_width_left = 3
 			style.border_width_top = 3
 			style.border_width_right = 3
@@ -2217,35 +2709,6 @@ func _refresh_hotbar_gui() -> void:
 			style.border_width_top = 2
 			style.border_width_right = 2
 			style.border_width_bottom = 2
-
-	if hand_slot_panel and hand_slot_style:
-		if hands_busy:
-			var h_item := player.hand_slot_item
-			hand_slot_style.bg_color = Color(0.28, 0.18, 0.06, 0.96)
-			hand_slot_style.border_color = Color(1.0, 0.76, 0.24, 1.0)
-			hand_slot_style.border_width_left = 3
-			hand_slot_style.border_width_top = 3
-			hand_slot_style.border_width_right = 3
-			hand_slot_style.border_width_bottom = 3
-			hand_slot_icon.text = str(h_item.get("icon_symbol", "[CRATE]"))
-			hand_slot_icon.modulate = Color(1.0, 0.84, 0.35)
-			hand_slot_name.text = str(h_item.get("short_label", h_item.get("name", "HAND ITEM")).left(11))
-			hand_slot_name.modulate = Color(1.0, 0.94, 0.78)
-			hand_slot_sub.text = player.get_slot_subtext(h_item)
-			hand_slot_sub.modulate = Color(1.0, 0.80, 0.40)
-		else:
-			hand_slot_style.bg_color = Color(0.06, 0.08, 0.11, 0.68)
-			hand_slot_style.border_color = Color(0.22, 0.26, 0.32, 0.65)
-			hand_slot_style.border_width_left = 2
-			hand_slot_style.border_width_top = 2
-			hand_slot_style.border_width_right = 2
-			hand_slot_style.border_width_bottom = 2
-			hand_slot_icon.text = "[ - ]"
-			hand_slot_icon.modulate = Color(0.45, 0.50, 0.58)
-			hand_slot_name.text = "FREE"
-			hand_slot_name.modulate = Color(0.55, 0.60, 0.68)
-			hand_slot_sub.text = "1-4 / Wheel"
-			hand_slot_sub.modulate = Color(0.50, 0.56, 0.64)
 
 func _refresh_journal_text() -> void:
 	if journal_text == null:
@@ -2289,6 +2752,7 @@ func _on_status_message(msg: String, color: Color) -> void:
 func _create_static_box(parent: Node3D, pos: Vector3, size: Vector3, color: Color, roughness: float) -> StaticBody3D:
 	var sb := StaticBody3D.new()
 	sb.position = pos
+	sb.set_meta("_edit_group_", true)
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
 	shape.size = size
@@ -2301,13 +2765,25 @@ func _create_static_box(parent: Node3D, pos: Vector3, size: Vector3, color: Colo
 	mi.mesh = box
 	mi.material_override = MallPbrMaterialLibrary.get_smart_box_material(size, color, roughness)
 	sb.add_child(mi)
-	parent.add_child(sb)
+	if parent == self:
+		_add_world_child(sb, "StaticBox_%03d" % (_prop_counter + 1))
+	else:
+		_prop_counter += 1
+		sb.name = "StaticBox_%03d" % _prop_counter
+		parent.add_child(sb)
+		if Engine.is_editor_hint():
+			sb.owner = self
+	if Engine.is_editor_hint():
+		mi.owner = self
+		col.owner = self
 	return sb
 
 func _spawn_model_or_box(res_path: String, pos: Vector3, fallback_size: Vector3, fallback_color: Color, add_box_collision: bool = false) -> Node3D:
 	var root := Node3D.new()
 	root.position = pos
-	add_child(root)
+	root.set_meta("_edit_group_", true)
+	var base_name := res_path.get_file().get_basename()
+	_add_world_child(root, "Prop_%03d_%s" % [_prop_counter + 1, base_name])
 
 	if "Mannequin" in res_path or "TorsoForm" in res_path or "LegForm" in res_path:
 		root.add_to_group("mall_mannequins")
@@ -2321,7 +2797,9 @@ func _spawn_model_or_box(res_path: String, pos: Vector3, fallback_size: Vector3,
 
 	if add_box_collision:
 		var sb := StaticBody3D.new()
+		sb.name = "PropCollider"
 		var col := CollisionShape3D.new()
+		col.name = "CollisionShape3D"
 		var shape := BoxShape3D.new()
 		shape.size = fallback_size
 		col.shape = shape
@@ -2335,6 +2813,8 @@ func _spawn_model_or_box(res_path: String, pos: Vector3, fallback_size: Vector3,
 			var inst := packed.instantiate()
 			MallPbrMaterialLibrary.beautify_model_materials(inst, res_path, fallback_color)
 			root.add_child(inst)
+			if Engine.is_editor_hint():
+				inst.owner = self
 			return root
 
 	var mi := MeshInstance3D.new()
@@ -2344,6 +2824,8 @@ func _spawn_model_or_box(res_path: String, pos: Vector3, fallback_size: Vector3,
 	mi.position = Vector3(0, fallback_size.y * 0.5, 0)
 	mi.material_override = MallPbrMaterialLibrary.get_smart_box_material(fallback_size, fallback_color, 0.45)
 	root.add_child(mi)
+	if Engine.is_editor_hint():
+		mi.owner = self
 	return root
 
 func _create_floating_label(pos: Vector3, text: String, color: Color) -> Label3D:
@@ -2356,5 +2838,5 @@ func _create_floating_label(pos: Vector3, text: String, color: Color) -> Label3D
 	lbl.outline_size = 5
 	lbl.visibility_range_end = 13.5
 	lbl.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-	add_child(lbl)
+	_add_world_child(lbl, "FloatingLabel_%03d" % (_prop_counter + 1))
 	return lbl

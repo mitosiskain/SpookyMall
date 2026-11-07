@@ -170,16 +170,84 @@ func setup_for_slot(slot: int, model_path: String) -> void:
 		if handheld_lcd_shader_mat and handheld_cam_viewport:
 			handheld_lcd_shader_mat.set_shader_parameter("feed_tex", handheld_cam_viewport.get_texture())
 			handheld_lcd_shader_mat.set_shader_parameter("camera_powered_on", true)
+	elif slot == 4:
+		# Still Evidence Photo Camera — Rotated 180° so the camera lens faces forward (-Z) away from the player
+		# and the rear LCD viewfinder screen faces the player (+Z), squared with the player's view!
+		device_model_root.position = Vector3(-0.04, 0.07, 0.10)
+		device_model_root.rotation_degrees = Vector3.ZERO
+		device_model_root.scale = Vector3(1.42, 1.42, 1.42)
+
+		handheld_cam_viewport = SubViewport.new()
+		handheld_cam_viewport.name = "HandheldStillPhotoCamViewport"
+		handheld_cam_viewport.size = Vector2i(320, 200)
+		handheld_cam_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		handheld_cam_viewport.handle_input_locally = false
+		add_child(handheld_cam_viewport)
+
+		handheld_cam_3d = Camera3D.new()
+		handheld_cam_3d.fov = 72.0
+		handheld_cam_3d.near = 0.08
+		handheld_cam_3d.far = 90.0
+		handheld_cam_3d.current = true
+		handheld_cam_3d.set_cull_mask_value(2, false)
+		handheld_cam_attrs = CameraAttributesPractical.new()
+		handheld_cam_attrs.exposure_multiplier = 1.45
+		handheld_cam_3d.attributes = handheld_cam_attrs
+		handheld_cam_viewport.add_child(handheld_cam_3d)
+
+		if ResourceLoader.exists(model_path):
+			var packed_cam := load(model_path) as PackedScene
+			if packed_cam:
+				var cam_inst := packed_cam.instantiate() as Node3D
+				if cam_inst:
+					# Rotate 180 degrees around Y so the lens points forward (-Z) instead of toward the player!
+					cam_inst.rotation_degrees = Vector3(0.0, 180.0, 0.0)
+					cam_inst.scale = Vector3(1.0, 1.0, 1.0)
+					device_model_root.add_child(cam_inst)
+
+		# Rear Digital Viewfinder LCD Bezel & Live Screen on the back of the Still Camera (+Z face)
+		var lcd_frame := Node3D.new()
+		lcd_frame.name = "StillCamRearViewfinder"
+		lcd_frame.position = Vector3(0.0, 0.042, 0.042)
+		lcd_frame.rotation_degrees = Vector3.ZERO
+		device_model_root.add_child(lcd_frame)
+
+		var bezel_mi := MeshInstance3D.new()
+		var bezel_box := BoxMesh.new()
+		bezel_box.size = Vector3(0.132, 0.088, 0.010)
+		bezel_mi.mesh = bezel_box
+		var bezel_mat := StandardMaterial3D.new()
+		bezel_mat.albedo_color = Color(0.10, 0.12, 0.15)
+		bezel_mat.metallic = 0.45
+		bezel_mat.roughness = 0.40
+		bezel_mi.material_override = bezel_mat
+		lcd_frame.add_child(bezel_mi)
+
+		handheld_lcd_shader_mat = VideoAndAudioSurveillance.create_camera_screen_shader_material(
+			handheld_cam_viewport.get_texture(), true, false
+		)
+		var vf_screen_mi := MeshInstance3D.new()
+		var vf_quad := QuadMesh.new()
+		vf_quad.size = Vector2(0.120, 0.076)
+		vf_screen_mi.mesh = vf_quad
+		vf_screen_mi.position = Vector3(0.0, 0.0, 0.006)
+		vf_screen_mi.material_override = handheld_lcd_shader_mat
+		vf_screen_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		lcd_frame.add_child(vf_screen_mi)
+
+		handheld_side_label = Label3D.new()
+		handheld_side_label.position = Vector3(0.0, -0.056, 0.008)
+		handheld_side_label.font_size = 12
+		handheld_side_label.outline_size = 4
+		handheld_side_label.pixel_size = 0.00068
+		handheld_side_label.modulate = Color(0.45, 1.0, 0.75)
+		handheld_side_label.text = "FILM: 10/10 EXP | [LMB] SNAP PHOTO"
+		lcd_frame.add_child(handheld_side_label)
 	elif ResourceLoader.exists(model_path):
 		var packed := load(model_path) as PackedScene
 		if packed:
 			var inst := packed.instantiate()
-			if slot == 4:
-				device_model_root.position = Vector3(-0.04, 0.06, 0.08)
-				device_model_root.rotation_degrees = Vector3.ZERO
-				inst.scale = Vector3(1.32, 1.32, 1.32)
-			else:
-				inst.scale = Vector3(0.82, 0.82, 0.82)
+			inst.scale = Vector3(0.82, 0.82, 0.82)
 			device_model_root.add_child(inst)
 
 	# Backlit diegetic 3D LCD display panel facing the player's eyes
@@ -195,7 +263,7 @@ func setup_for_slot(slot: int, model_path: String) -> void:
 	lcd_screen_mat.emission = Color(0.05, 0.18, 0.24)
 	lcd_screen_mat.emission_energy_multiplier = 1.4
 	lcd_screen_mesh.material_override = lcd_screen_mat
-	lcd_screen_mesh.visible = (slot != 9 and slot != 10 and slot != 11)
+	lcd_screen_mesh.visible = (slot != 4 and slot != 9 and slot != 10 and slot != 11)
 	add_child(lcd_screen_mesh)
 
 	lcd_label = Label3D.new()
@@ -304,9 +372,33 @@ func update_indicators(
 	canister_charge_sec: float = 18.0,
 	filled_canister_label: String = "",
 	video_cam_nv_on: bool = true,
-	cctv_cam_idx: int = 0
+	cctv_cam_idx: int = 0,
+	monitor_display_mode: int = 0,
+	monitor_photo_idx: int = 0
 ) -> void:
-	if active_slot == 9:
+	if active_slot == 4:
+		if lcd_screen_mesh:
+			lcd_screen_mesh.visible = false
+		var lock_col := Color(0.35, 1.0, 0.55) if "STAR" in photo_target_label else Color(0.82, 0.94, 1.0)
+		if status_omni:
+			status_omni.light_color = lock_col
+			status_omni.light_energy = 0.25
+		if handheld_cam_viewport and handheld_cam_3d and device_model_root and is_inside_tree():
+			var root_vp_photo := get_viewport()
+			if root_vp_photo != null and root_vp_photo.world_3d != null and handheld_cam_viewport.world_3d != root_vp_photo.world_3d:
+				handheld_cam_viewport.world_3d = root_vp_photo.world_3d
+			handheld_cam_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+			handheld_cam_3d.global_position = device_model_root.to_global(Vector3(0.0, 0.045, -0.18))
+			handheld_cam_3d.global_basis = device_model_root.global_transform.basis
+			if handheld_lcd_shader_mat:
+				VideoAndAudioSurveillance.update_camera_screen_shader_material(
+					handheld_lcd_shader_mat, handheld_cam_viewport.get_texture(), true, false
+				)
+		if handheld_side_label:
+			handheld_side_label.text = "FILM: %d/10 EXP | %s" % [photo_left, photo_target_label]
+			handheld_side_label.modulate = lock_col
+		return
+	elif active_slot == 9:
 		if lcd_screen_mesh:
 			lcd_screen_mesh.visible = false
 		if status_omni:
@@ -340,6 +432,32 @@ func update_indicators(
 			lcd_screen_mesh.visible = false
 		if status_omni:
 			status_omni.light_energy = 0.0
+		var photos: Array = GameState.captured_still_photos if "captured_still_photos" in GameState else []
+		if monitor_display_mode == 1:
+			if handheld_cam_viewport:
+				handheld_cam_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+			if not is_powered_on or photos.is_empty():
+				if handheld_lcd_shader_mat and handheld_cam_viewport:
+					VideoAndAudioSurveillance.update_camera_screen_shader_material(
+						handheld_lcd_shader_mat, handheld_cam_viewport.get_texture(), false, false
+					)
+				if handheld_side_label:
+					handheld_side_label.text = "STILL PHOTO GALLERY: 0 PHOTOS [LMB: Menu/Mode | E/G: Mount]"
+					handheld_side_label.modulate = Color(0.85, 0.92, 1.0)
+			else:
+				var p_idx := posmod(monitor_photo_idx, photos.size())
+				var p_entry: Dictionary = photos[p_idx]
+				var p_tex: Texture2D = p_entry.get("texture") as Texture2D
+				if handheld_lcd_shader_mat:
+					VideoAndAudioSurveillance.update_camera_screen_shader_material(
+						handheld_lcd_shader_mat, p_tex if p_tex != null else handheld_cam_viewport.get_texture(), p_tex != null, false
+					)
+				if handheld_side_label:
+					handheld_side_label.text = "PHOTO %d/%d: %s (%d★) | [RMB] Next Photo | [LMB] Menu" % [
+						p_idx + 1, photos.size(), str(p_entry.get("title", "Still Photo")), int(p_entry.get("stars", 0))
+					]
+					handheld_side_label.modulate = Color(0.45, 1.0, 0.78)
+			return
 		var cams := VideoAndAudioSurveillance.get_placed_cameras_sorted(get_tree()) if is_inside_tree() else []
 		if handheld_cam_viewport and handheld_cam_3d and is_inside_tree():
 			var root_vp2 := get_viewport()
@@ -353,10 +471,10 @@ func update_indicators(
 					)
 				if handheld_side_label:
 					if not is_powered_on:
-						handheld_side_label.text = "MONITOR OFF [LMB: Turn ON | G: Put Down]"
+						handheld_side_label.text = "MONITOR OFF [LMB: Menu/ON | E/G: Mount]"
 						handheld_side_label.modulate = Color(0.55, 0.60, 0.68)
 					else:
-						handheld_side_label.text = "NO CAMERAS DEPLOYED [Place Video Cam with G]"
+						handheld_side_label.text = "NO CAMERAS [LMB: Photo Menu (%d) | Place Cam with G]" % photos.size()
 						handheld_side_label.modulate = Color(0.78, 0.85, 0.95)
 			else:
 				var sel_idx := posmod(cctv_cam_idx, cams.size())
@@ -375,8 +493,8 @@ func update_indicators(
 					)
 				if handheld_side_label and sel_cam != null:
 					var mode_tag := "OFF" if not feed_on else ("B&W NV" if feed_nv else "COLOR")
-					handheld_side_label.text = "CAM %02d [%s | %s] (%d/%d) | [LMB] ON/OFF | [RMB] Next Cam | [G] Put Down" % [
-						sel_cam.camera_index, sel_cam.store_id, mode_tag, sel_idx + 1, cams.size()
+					handheld_side_label.text = "CAM %02d [%s | %s] (%d/%d) | [LMB] Photo Menu (%d) | [RMB] Next Cam" % [
+						sel_cam.camera_index, sel_cam.store_id, mode_tag, sel_idx + 1, cams.size(), photos.size()
 					]
 					handheld_side_label.modulate = Color(0.92, 0.96, 1.0)
 		return
@@ -489,14 +607,23 @@ func update_indicators(
 			var cold_ratio := clampf(absf(21.0 - temp_c) / 28.0, 0.08, 1.0)
 			bar_fill_mesh.scale.x = cold_ratio
 			bar_fill_mat.emission = t_col
-		2: # Separate Tool #3: Spirit Box (FM EVP Radio + Static & Ghost Voice)
-			lcd_label.text = "SPIRIT BOX %.1f FM" % spirit_freq
-			sub_label.text = "%s | [J] Speak" % spirit_tell
-			var sb_col := Color(0.95, 0.65, 0.28)
-			lcd_label.modulate = sb_col
-			status_omni.light_color = sb_col
-			bar_fill_mesh.scale.x = 0.78
-			bar_fill_mat.emission = sb_col
+		2: # Separate Tool #3: Spirit Box (Dual-Band FM / AM EVP Radio + Audible Hints & Ghost Voice)
+			if spirit_freq >= 200.0:
+				lcd_label.text = "RADIO %.0f kHz AM" % spirit_freq
+				sub_label.text = "%s" % spirit_tell
+				var am_col := Color(1.0, 0.84, 0.32)
+				lcd_label.modulate = am_col
+				status_omni.light_color = am_col
+				bar_fill_mesh.scale.x = 0.92
+				bar_fill_mat.emission = am_col
+			else:
+				lcd_label.text = "SPIRIT BOX %.1f FM" % spirit_freq
+				sub_label.text = "%s | [R] AM/FM" % spirit_tell
+				var sb_col := Color(0.95, 0.65, 0.28)
+				lcd_label.modulate = sb_col
+				status_omni.light_color = sb_col
+				bar_fill_mesh.scale.x = 0.78
+				bar_fill_mat.emission = sb_col
 		3: # Separate Tool #4: UV Blacklight (Fluorescent Footprint & Cipher Reveal)
 			lcd_label.text = "UV LIGHT (%s)" % ("22° FOCUS" if uv_narrow else "40° FLOOD")
 			sub_label.text = "UV PRINTS FOUND: %d" % uv_prints_count
@@ -541,9 +668,22 @@ func update_indicators(
 			bar_fill_mat.emission = c_col
 		8: # Filled Ectoplasm Canister (Once Full Must Be Sold to Trader Chen!)
 			lcd_label.text = filled_canister_label if not filled_canister_label.is_empty() else "CANISTER FULL!"
-			sub_label.text = "SELL AT TRADER CHEN [F]!"
+			sub_label.text = "SELL AT TRADER CHEN [E]!"
 			var f_col := Color(1.0, 0.88, 0.28)
 			lcd_label.modulate = f_col
 			status_omni.light_color = f_col
 			bar_fill_mesh.scale.x = 1.0
 			bar_fill_mat.emission = f_col
+
+## Captures the live image from the Still Photo Camera's rear LCD viewfinder (`handheld_cam_viewport`)
+## so taken photos can be browsed on the Cart Display Still Photo Gallery!
+func capture_still_viewfinder_image() -> ImageTexture:
+	if handheld_cam_viewport != null and handheld_cam_viewport.get_texture() != null:
+		var vp_img := handheld_cam_viewport.get_texture().get_image()
+		if vp_img != null and not vp_img.is_empty():
+			return ImageTexture.create_from_image(vp_img)
+	if is_inside_tree() and get_viewport() != null and get_viewport().get_texture() != null:
+		var root_img := get_viewport().get_texture().get_image()
+		if root_img != null and not root_img.is_empty():
+			return ImageTexture.create_from_image(root_img)
+	return null

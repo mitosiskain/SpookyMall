@@ -394,6 +394,16 @@ func place_item_on_cart(item_data: Dictionary, preferred_slot: int = -1) -> int:
 	_broadcast_cart_slots_if_coop()
 	return target_slot
 
+## Returns a copy of the currently highlighted (looked-at) item Dictionary on the Push Cart WITHOUT removing it yet.
+func peek_highlighted_item_on_cart() -> Dictionary:
+	if cart_type != "PushCart":
+		return {}
+	if highlighted_take_slot >= 0 and highlighted_take_slot < cart_slot_items.size() and not cart_slot_items[highlighted_take_slot].is_empty():
+		return cart_slot_items[highlighted_take_slot].duplicate(true)
+	if highlighted_hook_take_slot >= 0 and highlighted_hook_take_slot < exterior_hook_items.size() and not exterior_hook_items[highlighted_hook_take_slot].is_empty():
+		return exterior_hook_items[highlighted_hook_take_slot].duplicate(true)
+	return {}
+
 ## Removes and returns the item Dictionary ONLY from the currently highlighted (looked-at) occupied slot or exterior hook on the Push Cart.
 func take_highlighted_item_from_cart() -> Dictionary:
 	if cart_type != "PushCart":
@@ -478,7 +488,7 @@ func _refresh_push_cart_header_label() -> void:
 		return
 	var used := get_stored_item_count()
 	var hooked := get_hooked_item_count()
-	var mon_status := "Monitor: MOUNTED [F: Pick Up]" if (cart_monitor != null and cart_monitor.is_mounted_on_cart) else "Monitor: IN HANDS [G: Mount]"
+	var mon_status := "Display: MOUNTED [E: Pick Up | RMB: Photo Menu]" if (cart_monitor != null and cart_monitor.is_mounted_on_cart) else "Display: IN HANDS [E/G: Mount]"
 	var upgrades: Array[String] = []
 	if is_towing_light_cart:
 		upgrades.append("TOW-HOOK")
@@ -487,7 +497,7 @@ func _refresh_push_cart_header_label() -> void:
 	var upg_str := (" | " + "+".join(upgrades)) if not upgrades.is_empty() else ""
 	cart_label.text = (
 		"8-Slot Equipment Push Cart [%d/8 Shelf | %d/2 Hooks | %s | %s%s]\n" % [used, hooked, mon_status, get_seal_state_label().split(" (")[0], upg_str] +
-		"[E] Push/Release Cart | [F] Pick Up Item/Monitor | [G] Place/Mount Held Item"
+		"[LMB] Move/Park Cart | [E] Pick Up Display / Item (into Empty Slot) | [G] Place Held Item"
 	)
 
 func install_tow_hook() -> void:
@@ -742,6 +752,14 @@ func toggle_attach(player: Node3D) -> void:
 		detach_from_player(false)
 		return
 
+	# Bare-Hand Requirement: Grabbing and pushing a cart requires an Empty (Bare-Hand) Hotbar Slot [1-4]!
+	if player != null and player.has_method("is_bare_handed") and not bool(player.call("is_bare_handed")):
+		GameState.status_message.emit(
+			"Bare Hands required to grab & push %s! Switch to an Empty (Bare-Hand) Hotbar Slot [1-4] (or drop/cart your held item [G]) first." % cart_type,
+			Color(1.0, 0.72, 0.35)
+		)
+		return
+
 	# Mutual exclusion: a player can NEVER hold/push more than one cart at a time!
 	if is_inside_tree():
 		for node in get_tree().get_nodes_in_group("mall_carts"):
@@ -751,7 +769,10 @@ func toggle_attach(player: Node3D) -> void:
 
 	is_attached_to_player = true
 	attached_player = player
-	GameState.status_message.emit("Wheeling %s (No Sprinting | Drains Stamina While Pushing — Press [E] to Park)." % cart_type, Color(0.5, 0.95, 1.0))
+	GameState.status_message.emit(
+		"Gripping & Wheeling %s with Bare Hands (Hotbar [1-4] Locked While Pushing | No Sprinting | Press [LMB] to Release & Park)." % cart_type,
+		Color(0.5, 0.95, 1.0)
+	)
 
 func _resolve_cart_overlap() -> void:
 	if not is_inside_tree():
@@ -834,10 +855,10 @@ func _update_light_cart_active_visuals() -> void:
 		lens_mat.albedo_color = Color(1.0, 0.97, 0.86) if active else Color(0.28, 0.30, 0.34)
 	if cart_label:
 		if active:
-			cart_label.text = "Wheeled Mobile Light Cart [LIGHT: ON | %.0f%%]\n[E] Push/Park Cart (or Look Up + [E] to Toggle Light) | 3.25m Circle of Safety" % battery_percent
+			cart_label.text = "Wheeled Mobile Light Cart [LIGHT: ON | %.0f%%]\n[LMB] Move/Park Cart (or Look Up + [E] to Toggle Light) | 3.25m Circle of Safety" % battery_percent
 			cart_label.modulate = Color(1.0, 0.94, 0.52)
 		else:
-			cart_label.text = "Wheeled Mobile Light Cart [LIGHT: OFF — NO SAFETY CIRCLE!]\nLook Up at Lamp + [E] to Turn ON | [E] Push/Park Cart"
+			cart_label.text = "Wheeled Mobile Light Cart [LIGHT: OFF — NO SAFETY CIRCLE!]\nLook Up at Lamp + [E] to Turn ON | [LMB] Move/Park Cart"
 			cart_label.modulate = Color(1.0, 0.55, 0.35)
 
 func is_light_circle_active() -> bool:
@@ -1128,8 +1149,12 @@ func _update_push_cart_slot_outlines(delta: float) -> void:
 				cart_slot_outline_mats[i].emission = Color(1.0, 0.82, 0.22)
 				cart_slot_outline_mats[i].emission_energy_multiplier = 1.8
 				cart_slot_labels[i].visible = true
-				cart_slot_labels[i].text = "[F] Take Off Cart:\n%s (Slot #%d)" % [st_name, i + 1]
-				cart_slot_labels[i].modulate = Color(1.0, 0.90, 0.42)
+				if held_item.is_empty():
+					cart_slot_labels[i].text = "[E] Pick Up Into Empty Slot:\n%s (Slot #%d) | [LMB] Move Cart" % [st_name, i + 1]
+					cart_slot_labels[i].modulate = Color(0.45, 1.0, 0.78)
+				else:
+					cart_slot_labels[i].text = "Switch to Empty Slot [1-4] + [E] to Pick Up:\n%s (Slot #%d) | [LMB] Move Cart" % [st_name, i + 1]
+					cart_slot_labels[i].modulate = Color(1.0, 0.90, 0.42)
 			else:
 				cart_slot_outlines[i].visible = false
 				cart_slot_labels[i].visible = false

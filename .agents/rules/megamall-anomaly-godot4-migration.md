@@ -33,6 +33,14 @@ Read these first before implementing any feature:
 - `Docs/SpiritBox.md` & `Docs/VoiceRecognition.md` — Spirit Box FM channels (`87.9`, `91.5`, `98.3`, `104.7 FM`), voice prompt phrases, and Vosk/Whisper integration details.
 - `Docs/BookInteractions.md`, `Docs/Escalator.md`, `Docs/InteractionAuthoring.md`, `Docs/AdjustmentGuide.md`
 - `Docs/MallAtriumTest.md`, `Docs/MallOvalTest.md`, `Docs/MallStoreChaseTest.md` — Layout dimensions and verification specs.
+- `Docs/MasterRefactoringGuide.md` — **Mandatory Refactoring & Test Gym Standards**:
+  1. **Visual 4-Slot Hotbar HUD**: Every scene or test gym involving player items MUST include the visual bottom-center 4-Square Hotbar GUI (`[1]`–`[4]` + Mouse Wheel, showing `BARE HANDS` on empty slots, active slot highlight, and live tool/band subtext), center crosshair `+`, and status banner.
+  2. **Empty-Hand (`Bare Hands`) `[LMB]` Physics System**: In Empty Hands (`is_empty_hand_active()`), `[LMB]` grabs/pushes Carts, clicks-and-drags hinged Physics Doors (`MallPhysicsDoor` via mouse motion), and interacts with physical mechanisms.
+  3. **1st-Person Physical Line-of-Sight Hiding**: Never use `[E]`/`[F]` button prompts to snap into a hiding spot; players hide physically in 1st-person by moving out of the ghost's Line of Sight (behind walls, inside hanging clothes on circular racks, or inside changing room booths after pulling their hinged physics doors closed with `[LMB]`).
+  4. **Dual-Band FM / AM Spirit Box Radio**: Supports both FM (`87.9–104.7 FM`) and AM (`317 / 660 / 1080 kHz AM`) bands (`[R]` toggles AM/FM, `[RMB]` sweeps channels) with audible radio hints and EVP broadcasts.
+  5. **Mandatory Obsidian Test Gym Documentation (`ObsidianVault/Projects/Megamall Anomaly/Test Gyms/`)**:
+     - Whenever you create, modify, or rename any test gym (`scenes/gyms/gym_*.tscn` / `godot/gyms/gym_*.gd`), you **MUST** create or update its corresponding Markdown note inside `/run/media/mitosiskain/junk drive but it_s fast/Antigravity/ObsidianVault/Projects/Megamall Anomaly/Test Gyms/` (and register it in `00_Test_Gyms_Hub.md`).
+     - **Top-of-Note Launch Instructions**: Every gym note in Obsidian **MUST** begin with a `## How to Launch This Gym` section right at the top (immediately under the `# Title`) showing the exact copy-pasteable commands to launch that gym on Arch Linux (`./run_game_linux.sh res://scenes/gyms/<name>.tscn`), Windows (`run.bat res://scenes/gyms/<name>.tscn`), Godot Editor (`./open_godot_editor.sh res://scenes/gyms/<name>.tscn`), and Headless Self-Test (`./run_game_linux.sh --headless res://scenes/gyms/<name>.tscn`).
 
 ### B. Downloaded Free / CC0 3D Assets & Audio (`SourceAssets/` & `ExternalAssets/`)
 All of these formats (`.glb`, `.gltf`, `.blend`, `.fbx`, `.wav`) import **natively into Godot 4**:

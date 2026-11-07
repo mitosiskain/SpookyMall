@@ -312,6 +312,7 @@ class PinkSaltLineActor extends Node3D:
 #    and burns out its internal fuse!
 # ------------------------------------------------------------------------------
 class EASPedestalWardActor extends Node3D:
+	var store_id: String = ""
 	var ward_radius: float = 6.5
 	var is_burned_out: bool = false
 	var led_mat: StandardMaterial3D = null

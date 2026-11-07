@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c7qvntq62dbqd"
-path="res://.godot/imported/MikuDoomer_Chen_PG_b865b86b.png-d553683f50df7f13f8ddde9207f4395f.ctex"
+path.s3tc="res://.godot/imported/MikuDoomer_Chen_PG_b865b86b.png-d553683f50df7f13f8ddde9207f4395f.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "0ee1a3bb0a32e7a8c21432ec6e854fa4"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://SourceAssets/Characters/MikuDoomer_Chen_PG_b865b86b.png"
-dest_files=["res://.godot/imported/MikuDoomer_Chen_PG_b865b86b.png-d553683f50df7f13f8ddde9207f4395f.ctex"]
+dest_files=["res://.godot/imported/MikuDoomer_Chen_PG_b865b86b.png-d553683f50df7f13f8ddde9207f4395f.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

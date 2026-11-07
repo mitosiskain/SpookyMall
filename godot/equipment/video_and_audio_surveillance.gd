@@ -1299,16 +1299,23 @@ class PlacedVideoCameraActor extends Node3D:
 # 3. Front-Mounted / Detachable Cart Computer Monitor (`UMallCartMonitorComponent` on PushCart)
 #    Starts mounted at the front of the cart (`Vector3(0.42, 1.12, 0.0)`) with a FIXED
 #    orientation facing the front of the cart (`+X`), away from the rear handle (`-X`).
-#    • Press `[F]` while looking at the mounted monitor to PICK IT UP into the Player's HANDS slot!
-#    • Press `[G]` while holding the monitor in Hands near the Push Cart to MOUNT IT BACK onto the cart!
-#    • Press `[LMB]` for Power ON/OFF and `[RMB]` to cycle camera locations (`CAM 01 -> CAM 02...`)!
-#    • NEVER intercepts `[E]` so `[E]` near the cart 100% reliably grabs/pushes or releases the cart!
+#    • Press `[E]` while looking at the mounted monitor to PICK IT UP into the Player's HANDS slot!
+#    • Press `[E]` or `[G]` while holding the monitor in Hands near the Push Cart to MOUNT IT BACK onto the cart!
+#    • Press `[RMB]` or `[F]` on the monitor to open the Cart Display Menu & Still Photo Gallery (or cycle cameras/photos)!
+#    • Press `[LMB]` on the cart to Move / Release the cart!
 # ------------------------------------------------------------------------------
 class CartComputerMonitor extends Node3D:
+	enum DisplayMode {
+		LIVE_CCTV = 0,
+		STILL_PHOTO_GALLERY = 1,
+	}
+
 	var parent_cart: Node3D = null
 	var is_mounted_on_cart: bool = true
 	var is_monitor_powered_on: bool = true
+	var display_mode: int = DisplayMode.LIVE_CCTV
 	var active_cam_idx: int = 0
+	var active_photo_idx: int = 0
 	var dashcam_active: bool = false
 	var snapshot_cooldown: float = 0.0
 
@@ -1332,7 +1339,19 @@ class CartComputerMonitor extends Node3D:
 		add_to_group("cart_computer_monitors")
 		if position == Vector3.ZERO:
 			position = Vector3(0.42, 1.12, 0.0)
+		if not Engine.is_editor_hint() and GameState != null and GameState.has_signal("still_photo_captured"):
+			if not GameState.still_photo_captured.is_connected(_on_still_photo_captured):
+				GameState.still_photo_captured.connect(_on_still_photo_captured)
 		_build_crt_monitor_visuals()
+		_sync_cctv_camera_transform()
+		_refresh_monitor_feed()
+
+	func _on_still_photo_captured(_entry: Dictionary) -> void:
+		var photos: Array = GameState.captured_still_photos if "captured_still_photos" in GameState else []
+		if not photos.is_empty():
+			active_photo_idx = photos.size() - 1
+			if _get_placed_cameras().is_empty() or display_mode == DisplayMode.STILL_PHOTO_GALLERY:
+				display_mode = DisplayMode.STILL_PHOTO_GALLERY
 		_sync_cctv_camera_transform()
 		_refresh_monitor_feed()
 
@@ -1378,7 +1397,7 @@ class CartComputerMonitor extends Node3D:
 		empty_mount_label.font_size = 16
 		empty_mount_label.outline_size = 5
 		empty_mount_label.modulate = Color(1.0, 0.86, 0.42)
-		empty_mount_label.text = "EMPTY MONITOR MOUNT\n[G] Mount Held CCTV Monitor Here"
+		empty_mount_label.text = "EMPTY MONITOR MOUNT\n[E] or [G] Mount Held Cart Display Here"
 		empty_mount_label.visible = not is_mounted_on_cart
 		add_child(empty_mount_label)
 
@@ -1422,13 +1441,13 @@ class CartComputerMonitor extends Node3D:
 		crt_screen_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		monitor_head_pivot.add_child(crt_screen_mi)
 
-		# 5. Live CCTV Status Bar fixed along the bottom bezel of the front-facing display
+		# 5. Live CCTV / Photo Gallery Status Bar fixed along the bottom bezel of the front-facing display
 		screen_label = Label3D.new()
 		screen_label.position = Vector3(0.0, -0.25, 0.070)
 		screen_label.font_size = 14
 		screen_label.outline_size = 5
 		screen_label.modulate = Color(0.88, 0.92, 0.96)
-		screen_label.text = "CART CCTV MONITOR [FIXED FRONT]"
+		screen_label.text = "CART DISPLAY [FIXED FRONT]"
 		monitor_head_pivot.add_child(screen_label)
 
 		# Fixed header prompt on the front of the monitor (no billboard swivel)
@@ -1437,7 +1456,7 @@ class CartComputerMonitor extends Node3D:
 		sub_label.font_size = 15
 		sub_label.outline_size = 5
 		sub_label.modulate = Color(0.82, 0.90, 0.98)
-		sub_label.text = "Cart CCTV Monitor [F: Pick Up Into Hands | LMB: Power | RMB: Next Cam]"
+		sub_label.text = "Cart Display [E: Pick Up Display | RMB/F: Photo Gallery & CCTV Menu | LMB: Move Cart]"
 		monitor_head_pivot.add_child(sub_label)
 
 	## Unmounts the CCTV Monitor from the Push Cart's front mount and returns the Hands-Only `"cctv_monitor"` Dictionary!
@@ -1454,6 +1473,8 @@ class CartComputerMonitor extends Node3D:
 		var data := ExpandedMallGadgets.get_expanded_item_catalog_entry("cctv_monitor")
 		data["powered_on"] = is_monitor_powered_on
 		data["active_cam_idx"] = active_cam_idx
+		data["display_mode"] = display_mode
+		data["active_photo_idx"] = active_photo_idx
 		return data
 
 	## Mounts a carried `"cctv_monitor"` item from the Player's Hands back onto the Push Cart's front mount!
@@ -1463,6 +1484,8 @@ class CartComputerMonitor extends Node3D:
 		is_mounted_on_cart = true
 		is_monitor_powered_on = bool(item_data.get("powered_on", true))
 		active_cam_idx = int(item_data.get("active_cam_idx", active_cam_idx))
+		display_mode = int(item_data.get("display_mode", display_mode))
+		active_photo_idx = int(item_data.get("active_photo_idx", active_photo_idx))
 		if monitor_head_pivot != null:
 			monitor_head_pivot.visible = true
 		if empty_mount_label != null:
@@ -1473,17 +1496,60 @@ class CartComputerMonitor extends Node3D:
 		_refresh_monitor_feed()
 		return true
 
-	## Toggles power ON/OFF on the mounted Cart Monitor (`[LMB]` when aiming directly at the screen).
+	func set_display_mode(new_mode: int) -> void:
+		display_mode = clampi(new_mode, 0, 1)
+		is_monitor_powered_on = true
+		_sync_cctv_camera_transform()
+		_refresh_monitor_feed()
+
+	func toggle_display_mode() -> int:
+		display_mode = DisplayMode.STILL_PHOTO_GALLERY if display_mode == DisplayMode.LIVE_CCTV else DisplayMode.LIVE_CCTV
+		is_monitor_powered_on = true
+		_sync_cctv_camera_transform()
+		_refresh_monitor_feed()
+		return display_mode
+
+	func cycle_still_photo(step: int = 1) -> void:
+		var photos: Array = GameState.captured_still_photos if "captured_still_photos" in GameState else []
+		display_mode = DisplayMode.STILL_PHOTO_GALLERY
+		is_monitor_powered_on = true
+		if not photos.is_empty():
+			active_photo_idx = posmod(active_photo_idx + step, photos.size())
+			var entry: Dictionary = photos[active_photo_idx]
+			GameState.status_message.emit(
+				"Cart Display Still Photo Gallery (%d/%d): %s (%d★ | +$%d)" % [
+					active_photo_idx + 1, photos.size(), str(entry.get("title", "Still Photo")), int(entry.get("stars", 0)), int(entry.get("reward", 0))
+				],
+				Color(0.45, 1.0, 0.78)
+			)
+		else:
+			GameState.status_message.emit(
+				"Cart Display Still Photo Gallery: 0 photos taken yet! Equip a Still Photo Camera and press [LMB] to snap photos.",
+				Color(0.88, 0.92, 1.0)
+			)
+		_sync_cctv_camera_transform()
+		_refresh_monitor_feed()
+
+	func cycle_live_camera(step: int = 1) -> void:
+		display_mode = DisplayMode.LIVE_CCTV
+		is_monitor_powered_on = true
+		var cams := _get_placed_cameras()
+		if not cams.is_empty():
+			active_cam_idx = posmod(active_cam_idx + step, cams.size())
+		_sync_cctv_camera_transform()
+		_refresh_monitor_feed()
+
+	## Toggles power ON/OFF on the mounted Cart Monitor.
 	func toggle_monitor_power() -> bool:
 		if not is_mounted_on_cart:
 			return false
 		is_monitor_powered_on = not is_monitor_powered_on
 		_sync_cctv_camera_transform()
 		_refresh_monitor_feed()
-		if is_monitor_powered_on and snapshot_cooldown <= 0.0:
+		if is_monitor_powered_on and display_mode == DisplayMode.LIVE_CCTV and snapshot_cooldown <= 0.0:
 			capture_video_snapshot()
 		GameState.status_message.emit(
-			"Cart CCTV Monitor Power [LMB]: %s! (Press [RMB] to cycle cameras, or [F] to pick up monitor into Hands)" % ("ON" if is_monitor_powered_on else "OFF"),
+			"Cart Display Power: %s! (Press [RMB] for Photo Gallery & CCTV Menu, or [E] to pick up display into Hands)" % ("ON" if is_monitor_powered_on else "OFF"),
 			Color(0.88, 0.94, 1.0) if is_monitor_powered_on else Color(0.75, 0.80, 0.88)
 		)
 		return is_monitor_powered_on
@@ -1522,7 +1588,7 @@ class CartComputerMonitor extends Node3D:
 						return true
 		return false
 
-	## Syncs the SubViewport's 3D Camera (`cctv_camera`) every frame to the active Video Camera location.
+	## Syncs the SubViewport's 3D Camera (`cctv_camera`) or Still Photo Gallery texture every frame.
 	## The monitor head remains strictly FIXED facing the front of the cart (+X).
 	func _sync_cctv_camera_transform() -> void:
 		if not is_inside_tree() or not is_mounted_on_cart or cctv_viewport == null or cctv_camera == null:
@@ -1541,7 +1607,29 @@ class CartComputerMonitor extends Node3D:
 			VideoAndAudioSurveillance.update_camera_screen_shader_material(
 				crt_screen_shader_mat, cctv_viewport.get_texture(), false, false
 			)
-			_feed_source_label = "MONITOR OFF [LMB: Turn ON]"
+			_feed_source_label = "MONITOR OFF [RMB: Open Menu]"
+			return
+
+		# Still Photo Gallery Mode: show the selected photo taken with the Still Camera!
+		if display_mode == DisplayMode.STILL_PHOTO_GALLERY:
+			var photos: Array = GameState.captured_still_photos if "captured_still_photos" in GameState else []
+			if not photos.is_empty():
+				active_photo_idx = posmod(active_photo_idx, photos.size())
+				var p_entry: Dictionary = photos[active_photo_idx]
+				var p_tex: Texture2D = p_entry.get("texture") as Texture2D
+				_feed_powered_on = (p_tex != null)
+				_feed_nv_on = false
+				VideoAndAudioSurveillance.update_camera_screen_shader_material(
+					crt_screen_shader_mat, p_tex if p_tex != null else cctv_viewport.get_texture(), _feed_powered_on, false
+				)
+				_feed_source_label = "STILL PHOTO #%d/%d" % [active_photo_idx + 1, photos.size()]
+			else:
+				_feed_powered_on = false
+				_feed_nv_on = false
+				VideoAndAudioSurveillance.update_camera_screen_shader_material(
+					crt_screen_shader_mat, cctv_viewport.get_texture(), false, false
+				)
+				_feed_source_label = "STILL PHOTO GALLERY (0 PHOTOS)"
 			return
 
 		# Priority 1: Placed Video Cameras (`PlacedVideoCameraActor` in store/hallway)
@@ -1613,25 +1701,31 @@ class CartComputerMonitor extends Node3D:
 		VideoAndAudioSurveillance.update_camera_screen_shader_material(
 			crt_screen_shader_mat, cctv_viewport.get_texture(), false, false
 		)
-		_feed_source_label = "NO DEPLOYED CAMERA [Place Cam with G]"
+		_feed_source_label = "NO DEPLOYED CAMERA [RMB: Open Photo Gallery Menu]"
 
-	## Cycles through deployed Video Camera locations (`[RMB]` while aiming at mounted monitor or holding monitor in Hands)!
-	## Rotating a camera can only be done directly on the PlacedVideoCameraActor itself (`[E]`).
+	## Cycles through Still Photos (in Photo Gallery mode) or deployed Video Camera locations (`[RMB]`)!
 	func cycle_camera_or_pan() -> void:
+		if display_mode == DisplayMode.STILL_PHOTO_GALLERY:
+			cycle_still_photo(1)
+			return
 		var cams := _get_placed_cameras()
 		if cams.is_empty():
+			var photos: Array = GameState.captured_still_photos if "captured_still_photos" in GameState else []
+			if not photos.is_empty():
+				cycle_still_photo(1)
+				return
 			dashcam_active = _check_dashcam_hook_state()
 			_sync_cctv_camera_transform()
 			_refresh_monitor_feed()
 			if dashcam_active:
 				capture_video_snapshot()
 				GameState.status_message.emit(
-					"CCTV MONITOR [DASHCAM]: Viewing Cart Dashcam Feed!",
+					"CART DISPLAY [DASHCAM]: Viewing Cart Dashcam Feed!",
 					Color(0.85, 0.92, 1.0)
 				)
 			else:
 				GameState.status_message.emit(
-					"CCTV MONITOR: No deployed Video Cameras found — pick up a Video Camera [F], turn it ON [LMB], and place it [G]!",
+					"CART DISPLAY: No deployed Video Cameras or Still Photos yet — snap photos with Still Camera [LMB] or place a Video Camera [G]!",
 					Color(0.85, 0.92, 1.0)
 				)
 			return
@@ -1643,7 +1737,7 @@ class CartComputerMonitor extends Node3D:
 			active_cam_idx = (active_cam_idx + 1) % cams.size()
 			var current_cam := cams[active_cam_idx]
 			GameState.status_message.emit(
-				"CCTV MONITOR [RMB]: Cycled to Camera Location CAM %02d [%s]! (To rotate a camera, press [E] directly on the camera itself)" % [
+				"CART DISPLAY [RMB]: Cycled to Camera Location CAM %02d [%s]!" % [
 					current_cam.camera_index, current_cam.store_id
 				],
 				Color(0.88, 0.94, 1.0)
@@ -1652,7 +1746,7 @@ class CartComputerMonitor extends Node3D:
 			active_cam_idx = 0
 			var only_cam := cams[0]
 			GameState.status_message.emit(
-				"CCTV MONITOR [RMB]: Viewing CAM %02d [%s] (1 camera deployed — deploy more cameras to cycle locations; rotate on the camera itself with [E])!" % [
+				"CART DISPLAY [RMB]: Viewing CAM %02d [%s] (1 camera deployed)!" % [
 					only_cam.camera_index, only_cam.store_id
 				],
 				Color(0.88, 0.94, 1.0)
@@ -1747,12 +1841,36 @@ class CartComputerMonitor extends Node3D:
 	func _refresh_monitor_feed() -> void:
 		if screen_label == null or not is_mounted_on_cart:
 			return
+		var photos: Array = GameState.captured_still_photos if "captured_still_photos" in GameState else []
+		if sub_label != null:
+			sub_label.text = "Cart Display [E: Pick Up Display | RMB/F: Photo Gallery (%d) & CCTV Menu | LMB: Move Cart]" % photos.size()
 		if not is_monitor_powered_on:
 			screen_label.text = (
-				"CART CCTV MONITOR [POWERED OFF]\n" +
-				"[LMB] Turn ON | [F] Pick Up Into Hands"
+				"CART DISPLAY [POWERED OFF]\n" +
+				"[RMB] Open Display Menu | [E] Pick Up Display Into Hands"
 			)
 			screen_label.modulate = Color(0.70, 0.76, 0.84)
+			return
+
+		if display_mode == DisplayMode.STILL_PHOTO_GALLERY:
+			if photos.is_empty():
+				screen_label.text = (
+					"STILL PHOTO GALLERY [0 PHOTOS TAKEN]\n" +
+					"Snap photos with Still Camera [LMB] | [RMB] Display Menu | [E] Pick Up Display"
+				)
+				screen_label.modulate = Color(0.85, 0.90, 0.98)
+			else:
+				active_photo_idx = posmod(active_photo_idx, photos.size())
+				var p_entry: Dictionary = photos[active_photo_idx]
+				var stars_cnt: int = int(p_entry.get("stars", 0))
+				var stars_str := "★".repeat(maxi(0, stars_cnt)) if stars_cnt > 0 else "0★"
+				screen_label.text = (
+					"STILL PHOTO #%d/%d: %s (%s | +$%d)\n" % [
+						active_photo_idx + 1, photos.size(), str(p_entry.get("title", "Still Photo")), stars_str, int(p_entry.get("reward", 0))
+					] +
+					"[RMB] Browse Photo Menu / Next Photo | [E] Pick Up Display"
+				)
+				screen_label.modulate = Color(0.45, 1.0, 0.78)
 			return
 
 		dashcam_active = _check_dashcam_hook_state()
@@ -1761,14 +1879,14 @@ class CartComputerMonitor extends Node3D:
 		if cams.is_empty():
 			if dashcam_active:
 				screen_label.text = (
-					"LIVE 3D DASHCAM [CART CAM]\n" +
-					"[LMB] Log $50 Clip | [F] Pick Up Into Hands"
+					"LIVE 3D DASHCAM [CART CAM] | Photos: %d\n" % photos.size() +
+					"[RMB] Display & Photo Menu | [E] Pick Up Display"
 				)
 				screen_label.modulate = Color(0.88, 0.94, 1.0)
 			else:
 				screen_label.text = (
-					"LIVE 3D FEED: %s\n" % _feed_source_label +
-					"[F] Pick Up Into Hands | Turn Cam ON [LMB] & Place [G]"
+					"LIVE 3D FEED: %s | Still Photos: %d\n" % [_feed_source_label, photos.size()] +
+					"[RMB] Open Photo Gallery & CCTV Menu | [E] Pick Up Display"
 				)
 				screen_label.modulate = Color(0.82, 0.88, 0.96)
 			return
@@ -1787,7 +1905,7 @@ class CartComputerMonitor extends Node3D:
 			shy_str = "Night-Vision OFF — Right-Click [RMB] on Camera for B&W Night-Vision!"
 			screen_label.modulate = Color(0.88, 0.92, 0.98)
 		elif bool(st.get("shy_ghost_revealed", false)):
-			shy_str = "SHY ENTITY MANIFESTED! [LMB/RMB: +$85!]"
+			shy_str = "SHY ENTITY MANIFESTED! [RMB: +$85!]"
 			screen_label.modulate = Color(0.95, 0.98, 1.0)
 		elif p_count > 0:
 			shy_str = "Players in Store (%d) — Exit Store to Reveal Shy Ghost" % p_count
@@ -1797,8 +1915,8 @@ class CartComputerMonitor extends Node3D:
 			screen_label.modulate = Color(0.88, 0.94, 1.0)
 
 		screen_label.text = (
-			"%s [%s | %s] Angle:%.0f° | Orbs: %s\n" % [st.get("cam_label", "CAM 01"), st.get("store_id", ""), nv_str, cam.pan_angle_deg, orb_str] +
-			"%s | [RMB] Next Cam (%d/%d) | [F] Pick Up" % [shy_str, active_cam_idx + 1, cams.size()]
+			"%s [%s | %s] Angle:%.0f° | Orbs: %s | Photos: %d\n" % [st.get("cam_label", "CAM 01"), st.get("store_id", ""), nv_str, cam.pan_angle_deg, orb_str, photos.size()] +
+			"%s | [RMB] Menu/Next Cam (%d/%d) | [E] Pick Up" % [shy_str, active_cam_idx + 1, cams.size()]
 		)
 
 	func _physics_process(delta: float) -> void:

@@ -80,90 +80,10 @@ class GhostOrbActor extends Node3D:
 
 
 # ------------------------------------------------------------------------------
-# Inner Class 2: MallHidingSpotActor (All 5 AMallHidingSpot Types in group "hiding_spots")
+# Inner Class 2: MallHidingSpotActor (Delegates to standalone refactored MallHidingSpot)
 # ------------------------------------------------------------------------------
-class MallHidingSpotActor extends Node3D:
-	var spot_type: String = "FittingRoomBooth"
-	var spot_display_name: String = "Enclosed Fitting Room Cubicle Booth"
-	var hidden_local_offset: Vector3 = Vector3(0.0, 0.0, 0.0)
-	var exit_local_offset: Vector3 = Vector3(0.0, 0.0, 1.35)
-	var is_locked: bool = false
-	var requires_master_key: bool = false
-	var occupied_without_witness: bool = false
-	var occupant_player: PlayerController = null
-	var indicator_light: OmniLight3D = null
-	var label_3d: Label3D = null
-
-	func _ready() -> void:
-		add_to_group("hiding_spots")
-		indicator_light = OmniLight3D.new()
-		indicator_light.position = Vector3(0.0, 1.85, 0.0)
-		indicator_light.light_color = Color(1.0, 0.55, 0.25) if is_locked else Color(0.45, 0.88, 1.0)
-		indicator_light.light_energy = 1.1
-		indicator_light.omni_range = 3.2
-		add_child(indicator_light)
-
-		label_3d = Label3D.new()
-		label_3d.position = Vector3(0.0, 2.35, 0.0)
-		label_3d.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		label_3d.font_size = 21
-		label_3d.outline_size = 6
-		add_child(label_3d)
-		_refresh_spot_label()
-
-	func _refresh_spot_label() -> void:
-		if label_3d == null:
-			return
-		var lock_tag := " [LOCKED — Press F with Master Keyring or Latch Override]" if is_locked else ""
-		label_3d.text = "[F] Hiding Spot (%s): %s%s\n(Conceals from Lethal Hunts if entered without Ghost Witness)" % [
-			spot_type, spot_display_name, lock_tag
-		]
-		label_3d.modulate = Color(1.0, 0.68, 0.35) if is_locked else Color(0.72, 0.88, 1.0)
-
-	func has_hunting_ghost_witness(entering_player: PlayerController) -> bool:
-		if not is_instance_valid(entering_player):
-			return false
-		var ppos := entering_player.global_position
-		for g_node in get_tree().get_nodes_in_group("store_ghosts"):
-			var ghost := g_node as StoreGhost
-			if ghost and not ghost.is_resolved and ghost.current_phase == StoreGhost.GhostPhase.VISIBLE_HUNT:
-				if absf(ghost.global_position.y - ppos.y) <= 3.0 and ghost.global_position.distance_to(ppos) < 5.2:
-					return true
-		return false
-
-	func try_toggle_hide(p: PlayerController) -> bool:
-		if not is_instance_valid(p) or p.is_floating_essence:
-			return false
-		if is_locked:
-			is_locked = false
-			if indicator_light:
-				indicator_light.light_color = Color(0.45, 0.88, 1.0)
-			_refresh_spot_label()
-			GameState.status_message.emit(
-				"Unlocked %s [%s]! Press [F] again to duck inside and hide." % [spot_display_name, spot_type],
-				Color(0.45, 1.0, 0.75)
-			)
-			return true
-
-		if p.contextual_seat_active and occupant_player == p:
-			occupant_player = null
-			occupied_without_witness = false
-			p.is_hidden_without_witness = false
-			p.exit_contextual_third_person()
-			p.global_position = to_global(exit_local_offset)
-			GameState.status_message.emit("Stepped out of %s." % spot_display_name, Color(0.78, 0.88, 0.98))
-			return true
-
-		var witnessed := has_hunting_ghost_witness(p)
-		occupant_player = p
-		occupied_without_witness = not witnessed
-		p.is_hidden_without_witness = occupied_without_witness
-		var hide_world_pos := to_global(hidden_local_offset)
-		p.enter_contextual_third_person(
-			hide_world_pos,
-			"Hidden in %s (%s)" % [spot_display_name, "WITNESSED BY HUNTING GHOST!" if witnessed else "Undetected"]
-		)
-		return true
+class MallHidingSpotActor extends MallHidingSpot:
+	pass
 
 
 # ------------------------------------------------------------------------------
@@ -752,14 +672,15 @@ func _build_all_five_hiding_spot_types() -> void:
 	var spot_fitting := MallHidingSpotActor.new()
 	spot_fitting.spot_type = "FittingRoomBooth"
 	spot_fitting.spot_display_name = "Enclosed Fitting Room Cubicle Booth"
+	spot_fitting.auto_build_visuals = true
 	spot_fitting.position = Vector3(-31.5, 0.0, 64.2)
 	add_child(spot_fitting)
-	_spawn_model_or_box("res://ExternalAssets/Mall/RetailKit/ImportReady/SM_Retail_25284_FittingCubicleClosed.fbx", spot_fitting.position, Vector3(1.11, 2.25, 1.26), Color(0.42, 0.30, 0.48), true)
 
 	# 2. CircularClothingRack (in Arcadia Evening Wear East_F2_01)
 	var spot_rack := MallHidingSpotActor.new()
 	spot_rack.spot_type = "CircularClothingRack"
 	spot_rack.spot_display_name = "Dense Circular Clothing Rack"
+	spot_rack.auto_build_visuals = true
 	spot_rack.position = Vector3(30.5, 8.50, -51.5)
 	add_child(spot_rack)
 
@@ -767,6 +688,7 @@ func _build_all_five_hiding_spot_types() -> void:
 	var spot_sauna := MallHidingSpotActor.new()
 	spot_sauna.spot_type = "SaunaWoodenBooth"
 	spot_sauna.spot_display_name = "Steamy Cedar Sauna Privacy Booth"
+	spot_sauna.auto_build_visuals = true
 	spot_sauna.position = Vector3(-64.0, 0.12, 18.0)
 	add_child(spot_sauna)
 
@@ -774,9 +696,9 @@ func _build_all_five_hiding_spot_types() -> void:
 	var spot_pod := MallHidingSpotActor.new()
 	spot_pod.spot_type = "SleepPodBunk"
 	spot_pod.spot_display_name = "Curtained Mattress & Sleep-Pod Bunk"
+	spot_pod.auto_build_visuals = true
 	spot_pod.position = Vector3(-42.5, 8.50, -5.5)
 	add_child(spot_pod)
-	_create_static_box(self, Vector3(-42.5, 9.15, -5.5), Vector3(2.1, 1.3, 1.25), Color(0.26, 0.36, 0.52), 0.4)
 
 	# 5. ServiceUtilityCloset (Back-of-House Janitor & Utility Closet with Lock/Key support at Vector3(14.5, 8.50, -35.5))
 	var spot_closet := MallHidingSpotActor.new()
@@ -784,9 +706,9 @@ func _build_all_five_hiding_spot_types() -> void:
 	spot_closet.spot_display_name = "Back-of-House Janitor & Service Utility Closet"
 	spot_closet.is_locked = true
 	spot_closet.requires_master_key = true
+	spot_closet.auto_build_visuals = true
 	spot_closet.position = Vector3(14.5, 8.50, -35.5)
 	add_child(spot_closet)
-	_create_static_box(self, Vector3(14.5, 9.65, -35.5), Vector3(1.35, 2.3, 1.25), Color(0.28, 0.32, 0.36), 0.5)
 
 ## Builds the Automated Delivery Airlock Bay (EMallStoreArchetype::DeliveryAirlockBay) at Vector3(-6.0, 0.0, -34.0)
 func _build_automated_delivery_airlock_bay() -> void:

@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://godot/gyms/gym_hunt_capture_surrender_hide.gd" id="1_gym"]
+
+[node name="GymHuntCaptureSurrenderHide" type="Node3D"]
+script = ExtResource("1_gym")

@@ -1,3 +1,4 @@
+@tool
 class_name StoreGhost
 extends CharacterBody3D
 ## 4-Phase Store Ghost AI using 1:1 Meter Normalized Low-Poly Quaternius Characters
@@ -17,6 +18,10 @@ enum GhostPhase {
 signal phase_changed(store_id: String, new_phase: GhostPhase, phase_name: String)
 signal ghost_manifested_event(store_id: String, world_pos: Vector3)
 signal prop_disturbed(store_id: String, world_pos: Vector3)
+signal ghost_surrendered(store_id: String, ghost_name: String, bounty: int)
+signal ghost_captured(store_id: String, ghost_name: String, canister_pos: Vector3, bounty: int)
+signal hunt_started(store_id: String, is_enraged: bool)
+signal player_caught(store_id: String, player_node: Node3D)
 
 @export var store_id: String = "East_F0_02"
 @export var ghost_name: String = "Arthur Pendelton (The Night Inventory Clerk)"
@@ -34,6 +39,9 @@ signal prop_disturbed(store_id: String, world_pos: Vector3)
 @export var regen_delay_after_beam: float = 3.5
 @export var is_corrupted_hostile: bool = false
 @export var required_spirit_freq: float = 87.9
+@export var requires_surrender_item: bool = false
+@export var required_surrender_item_id: String = "surrender_keep_relic"
+@export var required_surrender_item_name: String = "Golden Shift Timecard"
 
 var current_phase: GhostPhase = GhostPhase.INITIAL_ACTIVITY
 var phase_timer: float = 0.0
@@ -55,6 +63,9 @@ var _last_ray_power: float = 1.0
 var _evade_phase: float = 0.0
 var is_resolved: bool = false
 var is_enraged: bool = false
+var surrender_offering_fulfilled: bool = false
+var is_surrendered_peacefully: bool = false
+var _surrender_bow_timer: float = 0.0
 var _hover_phase: float = 0.0
 var _net_ghost_sync_timer: float = 0.0
 var _net_target_pos: Vector3 = Vector3.ZERO
@@ -183,8 +194,16 @@ func get_distance_outside_store_territory(pt: Vector3) -> float:
 	return Vector2(pt.x - clamped.x, pt.z - clamped.z).length()
 
 func _physics_process(delta: float) -> void:
+	if Engine.is_editor_hint():
+		return
 	if is_resolved:
-		visual_root.visible = false
+		if _surrender_bow_timer > 0.0:
+			_surrender_bow_timer = maxf(0.0, _surrender_bow_timer - delta)
+			_hover_phase += delta * 2.5
+			visual_root.position.y = 0.08 + sin(_hover_phase) * 0.04
+			visual_root.visible = (_surrender_bow_timer > 0.0)
+		else:
+			visual_root.visible = false
 		return
 
 	if is_instance_valid(linked_push_cart) and linked_push_cart.current_seal_state == MallCartSystem.DoorwaySealState.DORMANT:
@@ -310,7 +329,7 @@ func _enter_phase(next_phase: GhostPhase) -> void:
 	match current_phase:
 		GhostPhase.INITIAL_ACTIVITY:
 			phase_duration = randf_range(28.0, 42.0)
-			visual_root.visible = false
+			visual_root.visible = Engine.is_editor_hint()
 			current_outside_pursuit_timer = 0.0
 			is_retreating_to_store = false
 			current_emf_level = 3
@@ -341,6 +360,7 @@ func _enter_phase(next_phase: GhostPhase) -> void:
 				ghost_audio.stream = load(growl_path)
 				ghost_audio.play()
 			GameState.status_message.emit("LETHAL HUNT ACTIVE (20s): %s is hunting in [%s] — STORE SHUTTERS LOCKED!" % [ghost_name, store_id], Color(1.0, 0.25, 0.25))
+			hunt_started.emit(store_id, is_enraged)
 		GhostPhase.COOLDOWN:
 			phase_duration = randf_range(35.0, 50.0)
 			visual_root.visible = (ghost_hp < max_ghost_hp * 0.85 or _beamed_timer > 0.0 or _regen_delay_timer > 0.0)
@@ -569,12 +589,17 @@ func _tick_visible_hunt(delta: float) -> void:
 		if not can_briefly_pursue_outside_store and not is_point_in_store_territory(target_player.global_position, 0.15):
 			return
 		if global_position.distance_to(target_player.global_position) < 1.35:
+			if target_player.get("active_hiding_spot") != null and is_instance_valid(target_player.get("active_hiding_spot")):
+				var spot: Node = target_player.get("active_hiding_spot")
+				if spot.has_method("exit_hiding"):
+					spot.call("exit_hiding", target_player, false)
 			if target_player.has_method("on_caught_by_store_ghost"):
 				if target_player.has_method("is_local_player") and not bool(target_player.call("is_local_player")):
 					var remote_pid: int = int(target_player.get("peer_id"))
 					_rpc_notify_remote_player_caught.rpc_id(remote_pid, ghost_name)
 				else:
 					target_player.on_caught_by_store_ghost(ghost_name)
+				player_caught.emit(store_id, target_player)
 				_enter_phase(GhostPhase.COOLDOWN)
 
 @rpc("authority", "call_remote", "reliable")
@@ -597,6 +622,25 @@ func _tick_cooldown(delta: float) -> void:
 	else:
 		velocity = Vector3.ZERO
 
+## Performs a 3D physics raycast from the ghost's eyes (`+1.48m`) to `p3d`'s eyes (`+1.15m` crouching / `+1.45m` standing).
+## Returns true ONLY if the sightline is unobstructed by walls, partitions, closed `MallPhysicsDoor` leaves, or `CircularClothingRack` hanging garments.
+func has_direct_line_of_sight_to_player(p3d: Node3D) -> bool:
+	if not is_instance_valid(p3d) or not is_inside_tree():
+		return false
+	var space_state := get_world_3d().direct_space_state if get_world_3d() != null else null
+	if space_state == null:
+		return global_position.distance_to(p3d.global_position) <= 5.5
+	var ghost_eye := global_position + Vector3(0.0, 1.48, 0.0)
+	var is_crouch := bool(p3d.get("is_crouching"))
+	var player_eye := p3d.global_position + Vector3(0.0, 1.15 if is_crouch else 1.45, 0.0)
+	var rq := PhysicsRayQueryParameters3D.create(ghost_eye, player_eye)
+	var excl: Array[RID] = [get_rid()]
+	if p3d is CollisionObject3D:
+		excl.append((p3d as CollisionObject3D).get_rid())
+	rq.exclude = excl
+	var hit := space_state.intersect_ray(rq)
+	return hit.is_empty()
+
 func _find_hunt_target() -> Node3D:
 	var best_p: Node3D = null
 	var best_score := 999.0
@@ -613,18 +657,28 @@ func _find_hunt_target() -> Node3D:
 		if p3d.get("is_mannequin_posed") == true and not emitting_noise:
 			continue
 
-		# If the player is hiding inside a booth, they stay safe ONLY if their noise-making gadgets are turned OFF!
-		# Leaving an EMF Reader, Spirit Box, or Thermal Scanner ON within 18m gives away their hiding spot to the ghost!
-		if p3d.get("is_hidden_without_witness") == true:
+		# 1st-Person Physical Line-of-Sight Hiding:
+		# Check whether the ghost has direct unobstructed Line of Sight to the player (or witnessed them entering an active hiding spot).
+		var has_los: bool = has_direct_line_of_sight_to_player(p3d)
+		var spot_node: Node = p3d.get("active_hiding_spot")
+		var witnessed_in_spot: bool = is_instance_valid(spot_node) and (not bool(spot_node.get("occupied_without_witness")))
+		var is_physically_concealed: bool = bool(p3d.get("is_hidden_without_witness")) or (not has_los and not witnessed_in_spot)
+
+		if is_physically_concealed:
 			if emitting_noise and d <= 18.0:
 				p3d.set("is_hidden_without_witness", false)
 				var dev_list: Array = p3d.call("get_active_noisy_device_names") if p3d.has_method("get_active_noisy_device_names") else ["Active Gadget"]
+				if is_instance_valid(spot_node) and spot_node.has_method("compromise_hiding_spot"):
+					spot_node.call("compromise_hiding_spot", ", ".join(dev_list))
 				GameState.status_message.emit(
 					"GHOST HEARD YOUR ACTIVE GADGET! %s located your hiding spot via [%s] — turn gadgets OFF [LMB] before hiding!" % [ghost_name, ", ".join(dev_list)],
 					Color(1.0, 0.30, 0.25)
 				)
 			else:
+				p3d.set("is_hidden_without_witness", true)
 				continue
+		else:
+			p3d.set("is_hidden_without_witness", false)
 
 		var stealth_mult := 0.70 if ("Matcha Boba" in str(p3d.get("food_buff_name"))) else 1.0
 		if not can_briefly_pursue_outside_store:
@@ -656,29 +710,77 @@ func _find_noisy_dropped_item_in_store() -> Node3D:
 					best_drop = drop
 	return best_drop
 
-func try_peaceful_resolution() -> void:
-	_apply_peaceful_resolution_local()
+func fulfill_surrender_requirement() -> void:
+	surrender_offering_fulfilled = true
+
+func try_peaceful_resolution(offering_player: Node3D = null) -> bool:
+	var res := _apply_peaceful_resolution_local(offering_player)
 	if MultiplayerManager != null and MultiplayerManager.is_coop_active and multiplayer.has_multiplayer_peer():
-		_rpc_try_peaceful_resolution.rpc()
+		_rpc_try_peaceful_resolution.rpc(surrender_offering_fulfilled)
+	return res
 
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_try_peaceful_resolution() -> void:
-	_apply_peaceful_resolution_local()
+func _rpc_try_peaceful_resolution(offering_already_fulfilled: bool = true) -> void:
+	if offering_already_fulfilled:
+		surrender_offering_fulfilled = true
+	_apply_peaceful_resolution_local(null)
 
-func _apply_peaceful_resolution_local() -> void:
+func _apply_peaceful_resolution_local(offering_player: Node3D = null) -> bool:
 	if is_resolved:
-		return
+		return is_surrendered_peacefully
+	if requires_surrender_item and not surrender_offering_fulfilled:
+		if offering_player != null and offering_player.has_method("consume_carried_item_id") and bool(offering_player.call("consume_carried_item_id", required_surrender_item_id)):
+			surrender_offering_fulfilled = true
+		else:
+			GameState.status_message.emit(
+				"SURRENDER BLOCKED: %s will not surrender without [%s]! Solve the puzzle in the adjacent store first!" % [
+					ghost_name, required_surrender_item_name
+				],
+				Color(1.0, 0.72, 0.28)
+			)
+			return false
+
 	if is_corrupted_hostile:
 		is_enraged = true
 		_enter_phase(GhostPhase.VISIBLE_HUNT)
-		GameState.status_message.emit("PEACEFUL RITUAL BACKFIRED! %s is CORRUPTED (Hostile-Only) — ENRAGED HUNT TRIGGERED! Use Proton Ray Gun!" % ghost_name, Color(1.0, 0.2, 0.2))
-		return
+		GameState.status_message.emit(
+			"PEACEFUL SURRENDER BACKFIRED! %s is CORRUPTED (Hostile-Only) — ENRAGED HUNT TRIGGERED! Hide or use Proton Ray Gun!" % ghost_name,
+			Color(1.0, 0.2, 0.2)
+		)
+		return false
 
+	is_surrendered_peacefully = true
 	is_resolved = true
-	visual_root.visible = false
+	is_enraged = false
+	velocity = Vector3.ZERO
+	_surrender_bow_timer = 3.5
+	if visual_root:
+		visual_root.visible = true
+		_apply_surrendered_material_recursive(visual_root)
+	if spectral_omni:
+		spectral_omni.light_color = Color(0.35, 1.0, 0.78)
+		spectral_omni.light_energy = 2.4
+	if overhead_label:
+		overhead_label.text = "%s\n[NON-VIOLENT SURRENDER COMPLETE — AT PEACE (+$120)]" % ghost_name
+		overhead_label.modulate = Color(0.38, 1.0, 0.78)
 	_set_store_lights_override(false, 1.0, 0.0)
 	_set_store_shutters_locked(false)
-	GameState.mark_store_resolved(store_id, "Peaceful Lore Resolution (Saved Proton Charge!)", 120)
+	GameState.mark_store_resolved(store_id, "Non-Violent Ghost Surrender (Peaceful Resolution)", 120)
+	ghost_surrendered.emit(store_id, ghost_name, 120)
+	return true
+
+func _apply_surrendered_material_recursive(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		var mat := StandardMaterial3D.new()
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.albedo_color = Color(0.38, 1.0, 0.78, 0.82)
+		mat.emission_enabled = true
+		mat.emission = Color(0.28, 0.96, 0.72)
+		mat.emission_energy_multiplier = 2.5
+		mi.material_override = mat
+	for c in node.get_children():
+		_apply_surrendered_material_recursive(c)
 
 func apply_proton_beam(delta: float, beam_target_pos: Vector3 = Vector3.ZERO, ray_power: float = 1.0, ray_dps: float = 28.0) -> void:
 	var target_pt := beam_target_pos if beam_target_pos != Vector3.ZERO else global_position
@@ -726,10 +828,12 @@ func resolve_forcefully_into_canister(canister_pos: Vector3) -> void:
 func _rpc_resolve_forcefully(canister_pos: Vector3) -> void:
 	_apply_forceful_resolution_local(canister_pos)
 
-func _apply_forceful_resolution_local(_canister_pos: Vector3) -> void:
+func _apply_forceful_resolution_local(canister_pos: Vector3) -> void:
 	if is_resolved:
 		return
 	is_resolved = true
+	is_surrendered_peacefully = false
+	_surrender_bow_timer = 0.0
 	visual_root.visible = false
 	_set_store_lights_override(false, 1.0, 0.0)
 	_set_store_shutters_locked(false)
@@ -739,6 +843,7 @@ func _apply_forceful_resolution_local(_canister_pos: Vector3) -> void:
 		"CAPTURED %s IN ECTOPLASM CANISTER! Canister is now FULL — press [F] to pick it up and sell it to Trader Chen (+$%d)!" % [ghost_name, sell_val],
 		Color(1.0, 0.88, 0.35)
 	)
+	ghost_captured.emit(store_id, ghost_name, canister_pos, sell_val)
 
 func _set_store_shutters_locked(locked: bool) -> void:
 	for node in get_tree().get_nodes_in_group("store_security_shutters"):
@@ -763,6 +868,38 @@ func _apply_camera_flash_stun_local(duration: float) -> void:
 func force_trigger_hunt_warning() -> void:
 	if not is_resolved:
 		_enter_phase(GhostPhase.VISIBLE_WARNING)
+
+func force_start_hunt(enraged: bool = false) -> void:
+	if is_resolved:
+		return
+	is_enraged = enraged
+	_enter_phase(GhostPhase.VISIBLE_HUNT)
+
+func reset_ghost_for_gym(corrupted: bool = false) -> void:
+	is_corrupted_hostile = corrupted
+	is_resolved = false
+	is_surrendered_peacefully = false
+	surrender_offering_fulfilled = false
+	_surrender_bow_timer = 0.0
+	is_enraged = false
+	stun_timer = 0.0
+	_beamed_timer = 0.0
+	_regen_delay_timer = 0.0
+	ghost_hp = max_ghost_hp
+	weakened_percent = 0.0
+	global_position = home_position
+	velocity = Vector3.ZERO
+	GameState.resolved_stores.erase(store_id)
+	if visual_root:
+		_apply_spectral_material_recursive(visual_root)
+	if spectral_omni:
+		spectral_omni.light_color = Color(1.0, 0.25, 0.3) if is_corrupted_hostile else Color(0.3, 0.88, 1.0)
+		spectral_omni.light_energy = 1.8
+	if overhead_label:
+		var territory_tag := "Upper-Floor Brief Pursuit (6s)" if can_briefly_pursue_outside_store else "Store Territory Bound"
+		overhead_label.text = "%s\n[HP: %.0f / %.0f | Wt: %.1f | %s]" % [ghost_name, ghost_hp, max_ghost_hp, ghost_weight, territory_tag]
+		overhead_label.modulate = Color(1.0, 0.4, 0.4) if is_corrupted_hostile else Color(0.5, 0.95, 1.0)
+	_enter_phase(GhostPhase.INITIAL_ACTIVITY)
 
 func _set_store_lights_override(active: bool, mult: float, flicker: float) -> void:
 	for node in get_tree().get_nodes_in_group("mall_light_fixtures"):
@@ -791,7 +928,16 @@ func _on_voice_command_recognized(phrase: String, speaker_pos: Vector3, spirit_b
 		stun_timer = maxf(stun_timer, 3.0)
 		GameState.status_message.emit("Voice Counterplay [\"Leave me alone\"]: %s paused disturbances for 3.0s!" % ghost_name, Color(0.5, 1.0, 0.8))
 	elif "your shift is over" in lower:
-		try_peaceful_resolution()
+		var nearest_p: Node3D = null
+		var best_dist := 16.5
+		for p in get_tree().get_nodes_in_group("players"):
+			var p3d := p as Node3D
+			if p3d:
+				var d := p3d.global_position.distance_to(speaker_pos)
+				if d < best_dist:
+					best_dist = d
+					nearest_p = p3d
+		try_peaceful_resolution(nearest_p)
 	elif "write in the book" in lower:
 		GameState.record_evidence(store_id, "Ghost Writing", 40)
 		GameState.discover_lore("LORE_LEDGER_EAST_F0_02", true)
@@ -829,12 +975,12 @@ func _play_ghost_voice_response(lower_phrase: String) -> void:
 
 func get_disposition_tell_short() -> String:
 	if is_resolved:
-		return "RESOLVED"
+		return "SURRENDERED (Peaceful)" if is_surrendered_peacefully else "CAPTURED (Canister)"
 	return "TELL: CORRUPTED (Hostile)" if is_corrupted_hostile else "TELL: RECEPTIVE (Peaceful)"
 
 func get_phase_label() -> String:
 	if is_resolved:
-		return "CLEARED / AT REST"
+		return "PEACEFUL SURRENDER / AT REST" if is_surrendered_peacefully else "CAPTURED IN CANISTER"
 	match current_phase:
 		GhostPhase.INITIAL_ACTIVITY:
 			return "Initial Activity (Store Territory)"

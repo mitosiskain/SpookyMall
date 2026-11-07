@@ -54,6 +54,7 @@ var _stride_phase: float = 0.0
 
 ## Hiding spot witness state (read by StoreGhost)
 var is_hidden_without_witness: bool = false
+var active_hiding_spot: Node3D = null
 
 ## Strict 4-Slot Hotbar ([1]-[4]) + "Hands" Pseudo-5th Slot
 var active_slot: int = 0
@@ -62,9 +63,14 @@ var hand_slot_item: Dictionary = {}
 
 var use_fahrenheit: bool = false
 var photo_exposures_left: int = 10
-var spirit_box_channels: Array[float] = [87.9, 91.5, 98.3, 104.7]
-var spirit_box_channel_idx: int = 0 # 87.9 FM default
+## Dual-Band FM / AM Spirit Box Channels:
+## - FM Band (< 200.0): 87.9 FM, 91.5 FM, 98.3 FM, 104.7 FM
+## - AM Band (>= 200.0): 317 kHz AM (03:17 AM Safe Clue & Emergency Broadcast), 660 kHz AM (Ghost EVP Band), 1080 kHz AM (Mall Security Loop)
+var spirit_box_channels: Array[float] = [87.9, 91.5, 98.3, 104.7, 317.0, 660.0, 1080.0]
+var spirit_box_channel_idx: int = 0 # 87.9 FM default ([R] toggles FM <-> 317 AM, [RMB] sweeps all channels)
 var spirit_box_power_on: bool = true
+var _radio_hint_broadcast_timer: float = 0.0
+var grabbed_physics_door: Node3D = null
 var uv_light_power_on: bool = true
 var uv_narrow_beam: bool = true
 var uv_prints_discovered: int = 0
@@ -299,6 +305,21 @@ static func make_item_data(item_id: String) -> Dictionary:
 				"two_handed_slow": false,
 				"indicator_slot": -1,
 			}
+		"surrender_keep_relic":
+			return {
+				"id": "surrender_keep_relic",
+				"name": "Golden Shift Timecard (Surrender Relic)",
+				"short_label": "SHIFT RELIC",
+				"icon_symbol": "[KEY]",
+				"accent_color": Color(1.0, 0.86, 0.28),
+				"model_path": "res://ExternalAssets/Mall/PolyHaven/decorative_book_set_01/SM_BookSoftcover04.fbx",
+				"can_store_in_hotbar": true,
+				"two_handed_slow": false,
+				"indicator_slot": -1,
+				"powered_on": false,
+				"can_power_toggle": false,
+				"makes_noise_when_on": false,
+			}
 		_:
 			if ExpandedMallGadgets.has_expanded_item(item_id):
 				return ExpandedMallGadgets.get_expanded_item_catalog_entry(item_id)
@@ -387,14 +408,202 @@ func _refresh_nametag_text() -> void:
 		nametag_label.modulate = badge_colors[col_idx]
 
 func _init_starting_4slot_hotbar() -> void:
+	# Slot [4] starts as Bare Hands ({}) so the player immediately has a Bare-Hand slot for pushing carts, interacting & picking up items!
+	# (The starting UV Blacklight is pre-racked on the Equipment Push Cart's Shelf Slot #1).
 	hotbar_slots = [
 		make_item_data("emf_reader"),
 		make_item_data("thermal_scanner"),
 		make_item_data("spirit_box"),
-		make_item_data("uv_blacklight"),
+		{},
 	]
 	hand_slot_item = {}
 	active_slot = 0
+
+## Returns true when the player is alive and their currently selected [1]-[4] hotbar slot is empty (Bare Hands).
+func is_bare_handed() -> bool:
+	if is_floating_essence:
+		return false
+	return get_current_active_item().is_empty()
+
+func is_empty_hand_active() -> bool:
+	return is_bare_handed()
+
+func has_empty_hotbar_slot() -> bool:
+	return _find_first_empty_hotbar_slot() != -1
+
+func require_bare_hands_for_action(action_name: String) -> bool:
+	if is_floating_essence:
+		return false
+	if is_pushing_cart():
+		GameState.status_message.emit(
+			"Hands are gripping the Cart! Press [LMB] to release/park the Cart before %s." % action_name,
+			Color(1.0, 0.72, 0.35)
+		)
+		return false
+	if not is_bare_handed():
+		var held_name: String = str(get_current_active_item().get("name", "an item"))
+		GameState.status_message.emit(
+			"Bare Hands required for %s (currently holding %s)! Switch to an Empty (Bare-Hand) Hotbar Slot [1-4] or press [G] to drop/cart it first." % [action_name, held_name],
+			Color(1.0, 0.72, 0.35)
+		)
+		return false
+	return true
+
+func get_looked_at_cart(max_dist: float = 3.1, min_dot: float = 0.52) -> MallCartSystem:
+	if not is_inside_tree():
+		return null
+	var origin := main_camera.global_position if main_camera else (global_position + Vector3(0.0, 1.55, 0.0))
+	var fwd := (-main_camera.global_transform.basis.z.normalized()) if main_camera else (-global_transform.basis.z.normalized())
+	var best_cart: MallCartSystem = null
+	var best_score := 999.0
+	for node in get_tree().get_nodes_in_group("mall_carts"):
+		var c := node as MallCartSystem
+		if c == null or absf(c.global_position.y - global_position.y) > 2.2:
+			continue
+		var d := global_position.distance_to(c.global_position)
+		if d > max_dist:
+			continue
+		for h_y in [0.55, 0.95, 1.35]:
+			var pt := c.global_position + Vector3(0.0, h_y, 0.0)
+			var to_pt := pt - origin
+			var pt_len := to_pt.length()
+			if pt_len > 0.10:
+				var dot_val := fwd.dot(to_pt / pt_len)
+				if dot_val >= min_dot:
+					var score := d * (1.15 - dot_val)
+					if score < best_score:
+						best_score = score
+						best_cart = c
+	return best_cart
+
+## Returns the closest `MallPhysicsDoor` in group `"manual_physics_doors"` that the player is looking at within `max_dist`.
+func get_looked_at_physics_door(max_dist: float = 2.95, min_dot: float = 0.48) -> Node3D:
+	if not is_inside_tree():
+		return null
+	var origin := main_camera.global_position if main_camera else (global_position + Vector3(0.0, 1.55, 0.0))
+	var fwd := (-main_camera.global_transform.basis.z.normalized()) if main_camera else (-global_transform.basis.z.normalized())
+	var best_door: Node3D = null
+	var best_score := 999.0
+	for node in get_tree().get_nodes_in_group("manual_physics_doors"):
+		var d_node := node as Node3D
+		if d_node == null or absf(d_node.global_position.y - global_position.y) > 2.4:
+			continue
+		var handle_pos: Vector3 = d_node.call("get_handle_world_position") if d_node.has_method("get_handle_world_position") else (d_node.global_position + Vector3(0.45, 1.05, 0.0))
+		var center_pos: Vector3 = d_node.global_position.lerp(handle_pos, 0.55)
+		var dist := global_position.distance_to(center_pos)
+		if dist > max_dist:
+			continue
+		for probe: Vector3 in [handle_pos, center_pos, d_node.global_position + Vector3(0.25, 1.10, 0.0)]:
+			var to_pt: Vector3 = probe - origin
+			var pt_len: float = to_pt.length()
+			if pt_len > 0.08:
+				var dot_val := fwd.dot(to_pt / pt_len)
+				if dot_val >= min_dot:
+					var score := dist * (1.15 - dot_val)
+					if score < best_score:
+						best_score = score
+						best_door = d_node
+	return best_door
+
+func get_current_spirit_box_freq() -> float:
+	if spirit_box_channels.is_empty():
+		return 87.9
+	return spirit_box_channels[clampi(spirit_box_channel_idx, 0, spirit_box_channels.size() - 1)]
+
+func is_spirit_box_am() -> bool:
+	return get_current_spirit_box_freq() >= 200.0
+
+func get_spirit_box_freq_label(short_form: bool = false) -> String:
+	var f := get_current_spirit_box_freq()
+	if f >= 200.0:
+		return ("%.0f AM" % f) if short_form else ("%.0f kHz AM" % f)
+	return ("%.1f FM" % f) if short_form else ("%.1f MHz FM" % f)
+
+## Toggles the Spirit Box Radio directly between FM Band (87.9–104.7 FM) and AM Band (317 / 660 / 1080 kHz AM)!
+func toggle_spirit_box_am_fm_band() -> void:
+	if is_spirit_box_am():
+		spirit_box_channel_idx = 0 # 87.9 FM
+	else:
+		spirit_box_channel_idx = 4 # 317 kHz AM (03:17 AM Safe Clue & Emergency Broadcast!)
+	var freq := get_current_spirit_box_freq()
+	AcousticVoipManager.active_spirit_box_channel = freq
+	# Ensure any carried Spirit Box is powered ON so the player immediately hears the broadcast!
+	for i in range(4):
+		if not hotbar_slots[i].is_empty() and str(hotbar_slots[i].get("id", "")) == "spirit_box":
+			hotbar_slots[i]["powered_on"] = true
+			hotbar_slots[i]["spirit_freq"] = freq
+	spirit_box_power_on = true
+	play_flashlight_click(true)
+	_refresh_equipped_visuals()
+	_trigger_spirit_box_radio_broadcast(true)
+
+## Plays an audible voice/EVP hint broadcast on `spirit_evp_player` and displays the radio transmission on the HUD!
+func _trigger_spirit_box_radio_broadcast(immediate_feedback: bool = false) -> void:
+	_radio_hint_broadcast_timer = 0.0
+	var freq := get_current_spirit_box_freq()
+	var g := _get_nearest_ghost()
+	var ghost_dist := global_position.distance_to(g.global_position) if (g != null and not g.is_resolved) else 999.0
+
+	# Play audible radio voice clip over `spirit_evp_player`
+	if spirit_evp_player != null:
+		var chosen_stream: AudioStream = _sfx_spirit_evp_receptive
+		var chosen_pitch: float = 1.0
+		if absf(freq - 317.0) < 1.0 or absf(freq - 1080.0) < 1.0:
+			var clue_wav := "res://ExternalAssets/Voice/ValidationSamples/give_me_a_sign.wav"
+			if ResourceLoader.exists(clue_wav):
+				chosen_stream = load(clue_wav)
+			chosen_pitch = 0.94
+		elif g != null and not g.is_resolved and ghost_dist <= 22.0:
+			chosen_stream = _sfx_spirit_evp_corrupted if g.is_corrupted_hostile else _sfx_spirit_evp_receptive
+			chosen_pitch = 0.86 if g.is_corrupted_hostile else 1.02
+		else:
+			var scan_wav := "res://ExternalAssets/Voice/ValidationSamples/where_are_you.wav"
+			if ResourceLoader.exists(scan_wav):
+				chosen_stream = load(scan_wav)
+			chosen_pitch = 0.98
+		if chosen_stream != null:
+			spirit_evp_player.stream = chosen_stream
+			spirit_evp_player.volume_db = 3.5
+			spirit_evp_player.pitch_scale = chosen_pitch
+			spirit_evp_player.play()
+
+	if absf(freq - 317.0) < 1.0:
+		GameState.status_message.emit(
+			"RADIO BROADCAST [317 kHz AM — Emergency Archive]: \"...Power failed at 03 : 17 : AM... West Store B Safe Code is 03 - 17 - AM (Golden Shift Timecard inside)...\"",
+			Color(1.0, 0.88, 0.35)
+		)
+	elif absf(freq - 660.0) < 1.0:
+		if g != null and not g.is_resolved:
+			if g.is_corrupted_hostile:
+				GameState.status_message.emit(
+					"RADIO EVP [660 kHz AM — %s]: \"...DO NOT TOUCH THE SAFE... LEAVE OR DIE!\" [CORRUPTED HOSTILE — SURRENDER WILL BACKFIRE!]" % g.ghost_name.split(" (")[0],
+					Color(1.0, 0.38, 0.38)
+				)
+			else:
+				GameState.status_message.emit(
+					"RADIO EVP [660 kHz AM — %s]: \"...My shift ended at 03 : 17 : AM... Unlock the West Safe (03-17-AM) and bring my Timecard to the Altar...\" [RECEPTIVE]" % g.ghost_name.split(" (")[0],
+					Color(0.45, 1.0, 0.82)
+				)
+		else:
+			GameState.status_message.emit(
+				"RADIO [660 kHz AM — Ghost EVP Band]: \"...Safe time-lock frozen at 03 : 17 : AM...\" ([RMB] Tune | [R] Switch AM/FM)",
+				Color(1.0, 0.84, 0.38)
+			)
+	elif absf(freq - 1080.0) < 1.0:
+		GameState.status_message.emit(
+			"RADIO [1080 kHz AM — Mall Security Loop]: \"...Hide out of Line-of-Sight inside Changing Rooms (Hold LMB + Drag Door Shut in Empty Hands) or inside Hanging Clothes Racks...\"",
+			Color(0.55, 0.95, 1.0)
+		)
+	elif immediate_feedback:
+		var ghost_hint := ""
+		if g != null and not g.is_resolved and ghost_dist <= 20.0:
+			ghost_hint = " — EVP HINT: \"%s\" (Switch to 317 AM [R / RMB] for Safe Code Clue!)" % g.get_disposition_tell_short()
+		else:
+			ghost_hint = " (Press [R] or [RMB] to switch to 317 kHz AM for the Safe Puzzle Hint!)"
+		GameState.status_message.emit(
+			"Spirit Box Tuned to %s%s" % [get_spirit_box_freq_label(), ghost_hint],
+			Color(0.95, 0.72, 0.35)
+		)
 
 func _build_player_hierarchy() -> void:
 	var col := CollisionShape3D.new()
@@ -648,10 +857,8 @@ func _play_ecto_anim(anim_name: String) -> void:
 		if ectoplasm_anim_player.current_animation != anim_name:
 			ectoplasm_anim_player.play(anim_name)
 
-## Returns the currently held item dictionary (Hands pseudo-5th slot takes priority when occupied; otherwise hotbar_slots[active_slot])
+## Returns the currently held item dictionary from the active [1]-[4] hotbar slot (Empty dictionary `{}` = Bare Hands).
 func get_current_active_item() -> Dictionary:
-	if not hand_slot_item.is_empty():
-		return hand_slot_item
 	if active_slot >= 0 and active_slot < 4:
 		return hotbar_slots[active_slot]
 	return {}
@@ -661,10 +868,8 @@ func is_item_powered_on(item_data: Dictionary) -> bool:
 		return false
 	return bool(item_data.get("powered_on", true))
 
-## Returns true if the player is carrying `item_id` (in Hands or any of the 4 hotbar slots) AND it is currently powered ON.
+## Returns true if the player is carrying `item_id` in any of the 4 hotbar slots AND it is currently powered ON.
 func is_carrying_powered_on_item_id(item_id: String) -> bool:
-	if not hand_slot_item.is_empty() and str(hand_slot_item.get("id", "")) == item_id and bool(hand_slot_item.get("powered_on", false)):
-		return true
 	for s in hotbar_slots:
 		if not s.is_empty() and str(s.get("id", "")) == item_id and bool(s.get("powered_on", false)):
 			return true
@@ -675,8 +880,6 @@ func get_active_noisy_device_names() -> Array[String]:
 	var noisy: Array[String] = []
 	if is_floating_essence:
 		return noisy
-	if not hand_slot_item.is_empty() and bool(hand_slot_item.get("powered_on", false)) and bool(hand_slot_item.get("makes_noise_when_on", false)):
-		noisy.append(str(hand_slot_item.get("name", "Gadget")))
 	for s in hotbar_slots:
 		if not s.is_empty() and bool(s.get("powered_on", false)) and bool(s.get("makes_noise_when_on", false)):
 			noisy.append(str(s.get("name", "Gadget")))
@@ -690,20 +893,21 @@ func is_emitting_device_noise() -> bool:
 		return _net_emitting_noise and not is_floating_essence
 	return not get_active_noisy_device_names().is_empty()
 
-## Toggles the power state (ON / OFF) of the currently held gadget in hand/hotbar.
+## Toggles the power state (ON / OFF) of the currently held gadget in the active [1]-[4] hotbar slot.
 func toggle_active_gadget_power() -> void:
 	var cur := get_current_active_item()
 	if cur.is_empty() or not bool(cur.get("can_power_toggle", false)):
 		return
 	var next_on := not bool(cur.get("powered_on", true))
-	if not hand_slot_item.is_empty():
-		hand_slot_item["powered_on"] = next_on
-	elif active_slot >= 0 and active_slot < 4 and not hotbar_slots[active_slot].is_empty():
+	if active_slot >= 0 and active_slot < 4 and not hotbar_slots[active_slot].is_empty():
 		hotbar_slots[active_slot]["powered_on"] = next_on
 
 	var cur_id: String = str(cur.get("id", ""))
 	if cur_id == "spirit_box":
 		spirit_box_power_on = next_on
+		if next_on:
+			_trigger_spirit_box_radio_broadcast(true)
+			return
 	elif cur_id == "uv_blacklight":
 		uv_light_power_on = next_on
 		if next_on:
@@ -719,16 +923,14 @@ func toggle_active_gadget_power() -> void:
 	)
 
 func is_carrying_item_id(item_id: String) -> bool:
-	if hand_slot_item.get("id", "") == item_id:
-		return true
 	for s in hotbar_slots:
 		if s.get("id", "") == item_id:
 			return true
 	return false
 
 func consume_carried_item_id(item_id: String) -> bool:
-	if hand_slot_item.get("id", "") == item_id:
-		hand_slot_item = {}
+	if active_slot >= 0 and active_slot < 4 and hotbar_slots[active_slot].get("id", "") == item_id:
+		hotbar_slots[active_slot] = {}
 		_refresh_equipped_visuals()
 		return true
 	for i in range(4):
@@ -748,18 +950,38 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not is_local_player():
 		return
 	if event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
-		_yaw -= event.relative.x * MOUSE_SENSITIVITY
-		_pitch = clampf(_pitch - event.relative.y * MOUSE_SENSITIVITY, deg_to_rad(-82.0), deg_to_rad(82.0))
-		rotation.y = _yaw
-		head_pivot.rotation.x = _pitch
+		if is_instance_valid(grabbed_physics_door) and Input.is_action_pressed("primary_use"):
+			if grabbed_physics_door.has_method("apply_mouse_drag") and main_camera != null:
+				grabbed_physics_door.call("apply_mouse_drag", event.relative, global_position, main_camera.global_transform.basis)
+			# Slightly dampen camera look while dragging a door with the mouse so the door stays in view
+			_yaw -= event.relative.x * MOUSE_SENSITIVITY * 0.22
+			_pitch = clampf(_pitch - event.relative.y * MOUSE_SENSITIVITY * 0.22, deg_to_rad(-82.0), deg_to_rad(82.0))
+			rotation.y = _yaw
+			head_pivot.rotation.x = _pitch
+		else:
+			_yaw -= event.relative.x * MOUSE_SENSITIVITY
+			_pitch = clampf(_pitch - event.relative.y * MOUSE_SENSITIVITY, deg_to_rad(-82.0), deg_to_rad(82.0))
+			rotation.y = _yaw
+			head_pivot.rotation.x = _pitch
 
-	if event is InputEventMouseButton and event.pressed:
-		if event.button_index == MOUSE_BUTTON_LEFT and Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED and not voice_menu_open:
-			Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
-		elif event.button_index == MOUSE_BUTTON_WHEEL_UP and not is_floating_essence and not voice_menu_open:
-			cycle_hotbar_slot(-1)
-		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and not is_floating_essence and not voice_menu_open:
-			cycle_hotbar_slot(1)
+	if event is InputEventMouseButton:
+		if not event.pressed and event.button_index == MOUSE_BUTTON_LEFT and is_instance_valid(grabbed_physics_door):
+			if grabbed_physics_door.has_method("end_grab"):
+				grabbed_physics_door.call("end_grab")
+			grabbed_physics_door = null
+		elif event.pressed:
+			if event.button_index == MOUSE_BUTTON_LEFT and Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED and not voice_menu_open:
+				Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+			elif event.button_index == MOUSE_BUTTON_WHEEL_UP and not is_floating_essence and not voice_menu_open:
+				cycle_hotbar_slot(-1)
+			elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and not is_floating_essence and not voice_menu_open:
+				cycle_hotbar_slot(1)
+
+	if event is InputEventKey and event.pressed and not event.echo and not is_floating_essence and not voice_menu_open:
+		var ke := event as InputEventKey
+		if ke.keycode == KEY_R and is_carrying_item_id("spirit_box"):
+			toggle_spirit_box_am_fm_band()
+			return
 
 	if event.is_action_pressed("ui_cancel"):
 		if Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
@@ -797,7 +1019,7 @@ func _physics_process(delta: float) -> void:
 		if not is_eating_meal:
 			exit_contextual_third_person()
 
-	var is_slow_heavy := bool(hand_slot_item.get("two_handed_slow", false)) and helium_timer <= 0.0
+	var is_slow_heavy := bool(get_current_active_item().get("two_handed_slow", false)) and helium_timer <= 0.0
 	var pushing_cart := is_pushing_cart()
 	var wish_dir := test_override_wish_dir if test_override_wish_dir != Vector3.ZERO else (transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized()
 	if is_mannequin_posed and (wish_dir != Vector3.ZERO or str(get_current_active_item().get("id", "")) != "mannequin_disguise"):
@@ -1017,12 +1239,14 @@ func _update_camera_transition(delta: float) -> void:
 	var ind_slot: int = cur_item.get("indicator_slot", -1)
 	var fp_visible := (_camera_blend < 0.55) and not is_floating_essence
 	indicator_rig.visible = fp_visible and (ind_slot >= 0)
-	hand_crate_visual.visible = (not is_floating_essence) and (hand_slot_item.get("id", "") == "death_crate")
-	heavy_part_visual.visible = (not is_floating_essence) and (hand_slot_item.get("id", "") == "heavy_hydraulic")
-	fuse_box_visual.visible = (not is_floating_essence) and (hand_slot_item.get("id", "") == "escalator_fuse")
+	hand_crate_visual.visible = (not is_floating_essence) and (cur_item.get("id", "") == "death_crate")
+	heavy_part_visual.visible = (not is_floating_essence) and (cur_item.get("id", "") == "heavy_hydraulic")
+	fuse_box_visual.visible = (not is_floating_essence) and (cur_item.get("id", "") == "escalator_fuse")
 
 func enter_contextual_third_person(seat_world_pos: Vector3, reason: String) -> void:
 	if is_floating_essence:
+		return
+	if not require_bare_hands_for_action(reason):
 		return
 	contextual_seat_active = true
 	is_third_person = true
@@ -1035,6 +1259,8 @@ func enter_contextual_third_person(seat_world_pos: Vector3, reason: String) -> v
 ## Sits the player down at the Food Court table in 3rd-Person View for a minimum of `min_duration` (5.0s) while the eating bar fills up!
 func start_eating_at_table(seat_world_pos: Vector3, table_look_target: Vector3, min_duration: float = 5.0) -> void:
 	if is_floating_essence:
+		return
+	if not require_bare_hands_for_action("sitting at the Food Court Table to eat"):
 		return
 	is_eating_meal = true
 	eating_timer = 0.0
@@ -1063,26 +1289,34 @@ func get_eating_progress_ratio() -> float:
 func exit_contextual_third_person() -> void:
 	if is_floating_essence or is_eating_meal:
 		return
+	if is_instance_valid(active_hiding_spot):
+		var spot := active_hiding_spot
+		active_hiding_spot = null
+		if spot.has_method("exit_hiding"):
+			spot.call("exit_hiding", self, true)
 	contextual_seat_active = false
 	is_third_person = false
 	is_hidden_without_witness = false
 	contextual_reason = "First-Person Investigator View"
 	camera_mode_changed.emit(false, contextual_reason)
 
-## Pick up a Death Inventory Crate into Hands (Hands-Only — cannot go on the 4-slot hotbar!)
+## Pick up a Death Inventory Crate into the active Bare-Hand [1]-[4] slot (Two-Handed / Bulky — switching away from the slot drops it!)
 func pickup_death_crate_in_hands(crate: PlaceableEvidenceActors.DeathInventoryCrate) -> void:
 	if is_floating_essence or not is_instance_valid(crate):
 		return
-	if not hand_slot_item.is_empty():
-		_drop_hand_item_to_floor("Hands occupied")
+	if not require_bare_hands_for_action("grabbing the two-handed Death Inventory Crate"):
+		return
 
 	var stored: Array[Dictionary] = []
 	for item in crate.stored_items:
 		stored.append((item as Dictionary).duplicate(true))
 
-	hand_slot_item = {
+	hotbar_slots[active_slot] = {
 		"id": "death_crate",
 		"name": "Death Inventory Crate (%d Sealed Items)" % stored.size(),
+		"short_label": "DEATH CRATE",
+		"icon_symbol": "[CRATE]",
+		"accent_color": Color(1.0, 0.76, 0.28),
 		"model_path": "",
 		"can_store_in_hotbar": false,
 		"two_handed_slow": false,
@@ -1094,77 +1328,97 @@ func pickup_death_crate_in_hands(crate: PlaceableEvidenceActors.DeathInventoryCr
 	crate.queue_free()
 	_refresh_equipped_visuals()
 	GameState.status_message.emit(
-		"CARRYING DEATH INVENTORY CRATE IN HANDS (%d Items Sealed — Unusable Until Opened)! Press [LMB] or [E] to Open & Spill Items to Floor, or [1-4]/[G] to Drop Crate." % stored.size(),
+		"CARRYING DEATH INVENTORY CRATE IN SLOT [%d] (%d Items Sealed — Unusable Until Opened)! Press [LMB]/[RMB] to Open & Spill Items to Floor, or switch slots/[G] to Drop Crate." % [active_slot + 1, stored.size()],
 		Color(1.0, 0.72, 0.28)
 	)
 
-## Open the Death Inventory Crate currently held in Hands -> spills all stored items onto the floor!
+## Open the Death Inventory Crate currently held in the active [1]-[4] slot -> spills all stored items onto the floor!
 func open_carried_death_crate() -> void:
-	if hand_slot_item.get("id", "") != "death_crate":
+	var cur := get_current_active_item()
+	if cur.get("id", "") != "death_crate":
 		return
-	var stored: Array = hand_slot_item.get("crate_items", [])
-	hand_slot_item = {}
+	var stored: Array = cur.get("crate_items", [])
+	hotbar_slots[active_slot] = {}
 	_refresh_equipped_visuals()
 	PlaceableEvidenceActors.DeathInventoryCrate.spill_items_onto_floor(get_parent(), global_position, stored)
 
-## Pick up an individual item off the floor into an empty 1-4 hotbar slot, or into Hands (pseudo-5th slot) if full or Hands-Only!
+## Pick up an individual item off the floor into a 1-4 hotbar slot (strictly 4 slots — no 5th slot!).
+## Bulky / Two-Handed items (`can_store_in_hotbar == false`) require the active slot to be Bare Hands (`is_bare_handed()`),
+## and automatically drop onto the floor if the player switches away from that slot!
 func pickup_world_item(drop_node: PlaceableEvidenceActors.WorldDroppedItem) -> void:
 	if is_floating_essence or not is_instance_valid(drop_node):
 		return
-	var data: Dictionary = drop_node.item_data.duplicate(true)
-	var can_hotbar: bool = data.get("can_store_in_hotbar", true)
-
-	if can_hotbar:
-		# Prefer active_slot if empty; otherwise first empty hotbar slot 0..3
-		var target_slot := active_slot if hotbar_slots[active_slot].is_empty() else _find_first_empty_hotbar_slot()
-		if target_slot != -1:
-			hotbar_slots[target_slot] = data
-			drop_node.remove_from_group("world_dropped_items")
-			drop_node.queue_free()
-			if hand_slot_item.is_empty():
-				active_slot = target_slot
-			_refresh_equipped_visuals()
-			GameState.status_message.emit("Picked up %s into 4-Slot Hotbar [%d]!" % [data.get("name", "Item"), target_slot + 1], Color(0.45, 1.0, 0.72))
-			return
-
-	# Either all 4 hotbar slots are FULL, or the item is Hands-Only (can_store_in_hotbar == false)!
-	if not hand_slot_item.is_empty():
-		_drop_hand_item_to_floor("Replaced in Hands")
-	hand_slot_item = data
-	drop_node.remove_from_group("world_dropped_items")
-	drop_node.queue_free()
-	_refresh_equipped_visuals()
-	if can_hotbar:
+	if is_pushing_cart():
 		GameState.status_message.emit(
-			"4-Slot Hotbar [1-4] is Full! Carrying %s in HANDS (Pseudo-5th Slot) — Switching to [1-4] will drop it onto the floor!" % data.get("name", "Tool"),
-			Color(1.0, 0.85, 0.35)
+			"Hands are gripping the Cart! Press [LMB] to release/park the Cart before picking up items.",
+			Color(1.0, 0.72, 0.35)
 		)
-	else:
+		return
+	var data: Dictionary = drop_node.item_data.duplicate(true)
+	var can_hotbar: bool = bool(data.get("can_store_in_hotbar", true))
+
+	if not can_hotbar:
+		if not is_bare_handed():
+			GameState.status_message.emit(
+				"Bare Hands required to grab two-handed %s! Switch to an Empty (Bare-Hand) Hotbar Slot [1-4] (or press [G] to drop your held item) first." % data.get("name", "Item"),
+				Color(1.0, 0.72, 0.35)
+			)
+			return
+		hotbar_slots[active_slot] = data
+		drop_node.remove_from_group("world_dropped_items")
+		drop_node.queue_free()
+		_refresh_equipped_visuals()
 		GameState.status_message.emit(
-			"Carrying %s in HANDS (Hands-Only Item — Cannot be placed on 4-Slot Hotbar; switching to [1-4] or pressing [G] drops it)!" % data.get("name", "Item"),
+			"Carrying two-handed %s in Slot [%d] (Cannot be pocketed — switching away from Slot [%d] or pressing [G] drops it to the floor)!" % [
+				data.get("name", "Item"), active_slot + 1, active_slot + 1
+			],
 			Color(1.0, 0.78, 0.32)
 		)
+		return
+
+	# Regular pocketable tool: prefer active_slot if empty; otherwise first empty hotbar slot 0..3
+	var target_slot := active_slot if hotbar_slots[active_slot].is_empty() else _find_first_empty_hotbar_slot()
+	if target_slot == -1:
+		GameState.status_message.emit(
+			"All 4 Hotbar Slots [1-4] are full! Press [G] to drop an item or stow tools on the 8-Slot Equipment Push Cart first.",
+			Color(1.0, 0.72, 0.35)
+		)
+		return
+
+	hotbar_slots[target_slot] = data
+	drop_node.remove_from_group("world_dropped_items")
+	drop_node.queue_free()
+	if is_bare_handed() or target_slot == active_slot:
+		active_slot = target_slot
+	_refresh_equipped_visuals()
+	GameState.status_message.emit("Picked up %s into Hotbar Slot [%d]!" % [data.get("name", "Item"), target_slot + 1], Color(0.45, 1.0, 0.72))
 
 func pickup_item_by_id_into_inventory_or_hands(item_id: String) -> void:
 	var data := make_item_data(item_id)
 	receive_item_from_cart(data)
 
-func receive_item_from_cart(data: Dictionary) -> void:
+func receive_item_from_cart(data: Dictionary) -> bool:
 	if data.is_empty():
-		return
-	var can_hotbar: bool = data.get("can_store_in_hotbar", true)
-	if can_hotbar:
-		var target_slot := active_slot if hotbar_slots[active_slot].is_empty() else _find_first_empty_hotbar_slot()
-		if target_slot != -1:
-			hotbar_slots[target_slot] = data.duplicate(true)
-			if hand_slot_item.is_empty():
+		return false
+	var can_hotbar: bool = bool(data.get("can_store_in_hotbar", true))
+	var target_slot := active_slot if hotbar_slots[active_slot].is_empty() else _find_first_empty_hotbar_slot()
+	if target_slot != -1:
+		if not can_hotbar and target_slot != active_slot:
+			# Bulky items must be held in the active slot; if the current active slot holds another bulky item, drop it first.
+			if not hotbar_slots[active_slot].is_empty() and not bool(hotbar_slots[active_slot].get("can_store_in_hotbar", true)):
+				_drop_active_hotbar_slot_to_floor()
+				target_slot = active_slot
+			else:
 				active_slot = target_slot
-			_refresh_equipped_visuals()
-			return
-	if not hand_slot_item.is_empty():
-		_drop_hand_item_to_floor("Replaced in Hands")
-	hand_slot_item = data.duplicate(true)
+		hotbar_slots[target_slot] = data.duplicate(true)
+		_refresh_equipped_visuals()
+		return true
+
+	# All 4 hotbar slots [1-4] are occupied -> drop the active slot item to the floor to make room in active_slot (never use a 5th slot!)
+	_drop_active_hotbar_slot_to_floor()
+	hotbar_slots[active_slot] = data.duplicate(true)
 	_refresh_equipped_visuals()
+	return true
 
 func _try_place_held_item_on_push_cart() -> bool:
 	var cur_item := get_current_active_item()
@@ -1191,27 +1445,25 @@ func _try_place_held_item_on_push_cart() -> bool:
 	if placed_slot == -1:
 		return false
 
-	if not hand_slot_item.is_empty():
-		hand_slot_item = {}
-	elif active_slot >= 0 and active_slot < 4:
+	if active_slot >= 0 and active_slot < 4:
 		hotbar_slots[active_slot] = {}
 
 	_refresh_equipped_visuals()
 	if placed_slot == 200:
 		GameState.status_message.emit(
-			"Mounted Portable CCTV Monitor onto the Push Cart's Front Display Mount! ([F] on monitor to pick it back up into Hands, [LMB] Power, [RMB] Cycle Cameras)",
+			"Mounted Portable CCTV Monitor onto the Push Cart's Front Display Mount! ([E] in Bare Hands to pick it back up, [LMB] Power, [RMB] Cycle Cameras)",
 			Color(0.35, 1.0, 0.78)
 		)
 	elif placed_slot >= 100:
 		GameState.status_message.emit(
-			"Hung %s onto Equipment Push Cart Exterior Hook #%d! (Look at hook + [F] to take back)." % [
+			"Hung %s onto Equipment Push Cart Exterior Hook #%d! (Look at hook + [E]/[F] in Bare Hands to take back)." % [
 				item_copy.get("name", "Camera Rig"), (placed_slot - 100) + 1
 			],
 			Color(0.35, 1.0, 0.78)
 		)
 	else:
 		GameState.status_message.emit(
-			"Placed %s into Highlighted Push Cart Slot #%d/8 (%d/8 stored | Look at item + [F] to take back)." % [
+			"Placed %s into Highlighted Push Cart Slot #%d/8 (%d/8 stored | Look at item + [E]/[F] in Bare Hands to take back)." % [
 				item_copy.get("name", "Tool"), placed_slot + 1, best_pc.get_stored_item_count()
 			],
 			Color(0.35, 1.0, 0.78)
@@ -1266,48 +1518,27 @@ func get_exact_look_drop_position(default_dist: float = 1.35, height_offset: flo
 
 	return global_position + horiz_fwd * default_dist + Vector3(0.0, height_offset, 0.0)
 
-func _drop_hand_item_to_floor(reason: String) -> void:
-	if hand_slot_item.is_empty():
-		return
-	var drop_pos := get_exact_look_drop_position(1.25, 0.0)
-	var item_name: String = hand_slot_item.get("name", "Hand Item")
-
-	if hand_slot_item.get("id", "") == "death_crate":
-		var crate := PlaceableEvidenceActors.DeathInventoryCrate.new()
-		for it in hand_slot_item.get("crate_items", []):
-			crate.stored_items.append((it as Dictionary).duplicate(true))
-		crate.killer_name = hand_slot_item.get("killer_name", "Store Ghost")
-		crate.position = drop_pos
-		get_parent().add_child(crate)
-	elif hand_slot_item.get("id", "") == "filled_ectoplasm_canister":
-		var f_trap := PlaceableEvidenceActors.EctoplasmCanisterTrap.new()
-		f_trap.position = drop_pos
-		get_parent().add_child(f_trap)
-		f_trap._mark_filled_with_ghost(
-			str(hand_slot_item.get("captured_entity", "Captured Ghost")),
-			int(hand_slot_item.get("bounty_value", 180)),
-			str(hand_slot_item.get("captured_store_id", ""))
-		)
-	else:
-		hand_slot_item["spirit_freq"] = spirit_box_channels[spirit_box_channel_idx]
-		hand_slot_item["uv_narrow"] = uv_narrow_beam
-		var drop := PlaceableEvidenceActors.WorldDroppedItem.new()
-		drop.item_data = hand_slot_item.duplicate(true)
-		drop.position = drop_pos
-		drop.rotation.y = rotation.y
-		get_parent().add_child(drop)
-
-	hand_slot_item = {}
-	_refresh_equipped_visuals()
-	GameState.status_message.emit("Dropped %s at looked-at spot (%s)." % [item_name, reason], Color(1.0, 0.72, 0.35))
+func _drop_hand_item_to_floor(_reason: String) -> void:
+	_drop_active_hotbar_slot_to_floor()
 
 func _drop_active_hotbar_slot_to_floor() -> void:
 	if active_slot < 0 or active_slot >= 4 or hotbar_slots[active_slot].is_empty():
-		GameState.status_message.emit("Hotbar Slot [%d] is already empty." % (active_slot + 1), Color(0.75, 0.8, 0.85))
+		GameState.status_message.emit("Hotbar Slot [%d] (Bare Hands) is already empty." % (active_slot + 1), Color(0.75, 0.8, 0.85))
 		return
 	var item_data := hotbar_slots[active_slot]
 	var drop_pos := get_exact_look_drop_position(1.30, 0.0)
-	if str(item_data.get("id", "")) == "filled_ectoplasm_canister":
+	if str(item_data.get("id", "")) == "death_crate":
+		var crate := PlaceableEvidenceActors.DeathInventoryCrate.new()
+		for it in item_data.get("crate_items", []):
+			crate.stored_items.append((it as Dictionary).duplicate(true))
+		crate.killer_name = str(item_data.get("killer_name", "Store Ghost"))
+		crate.position = drop_pos
+		get_parent().add_child(crate)
+		hotbar_slots[active_slot] = {}
+		_refresh_equipped_visuals()
+		GameState.status_message.emit("Dropped %s at looked-at spot (Slot [%d] is now Bare Hands)." % [item_data.get("name", "Death Crate"), active_slot + 1], Color(1.0, 0.72, 0.35))
+		return
+	elif str(item_data.get("id", "")) == "filled_ectoplasm_canister":
 		var f_trap := PlaceableEvidenceActors.EctoplasmCanisterTrap.new()
 		f_trap.position = drop_pos
 		get_parent().add_child(f_trap)
@@ -1332,8 +1563,9 @@ func _drop_active_hotbar_slot_to_floor() -> void:
 	hotbar_slots[active_slot] = {}
 	_refresh_equipped_visuals()
 	GameState.status_message.emit(
-		"Dropped %s where you are looking (%s)." % [
+		"Dropped %s where you are looking (Slot [%d] is now Bare Hands | %s)." % [
 			item_data.get("name", "Tool"),
+			active_slot + 1,
 			"LEFT ON — Still functioning & making sound on the ground!" if was_on else "Switched OFF"
 		],
 		Color(0.45, 1.0, 0.72) if was_on else Color(0.85, 0.9, 1.0)
@@ -1354,19 +1586,17 @@ func on_caught_by_store_ghost(killer_name: String) -> void:
 	uv_spotlight.visible = false
 	is_firing_proton = false
 
-	# Pack all 4 hotbar items + any Hands item into the Death Inventory Crate!
+	# Pack all 4 hotbar items into the Death Inventory Crate!
 	var crate_items: Array[Dictionary] = []
 	for i in range(4):
 		if not hotbar_slots[i].is_empty():
-			crate_items.append(hotbar_slots[i].duplicate(true))
+			if hotbar_slots[i].get("id", "") == "death_crate":
+				for sub in hotbar_slots[i].get("crate_items", []):
+					crate_items.append((sub as Dictionary).duplicate(true))
+			else:
+				crate_items.append(hotbar_slots[i].duplicate(true))
 			hotbar_slots[i] = {}
-	if not hand_slot_item.is_empty():
-		if hand_slot_item.get("id", "") == "death_crate":
-			for sub in hand_slot_item.get("crate_items", []):
-				crate_items.append((sub as Dictionary).duplicate(true))
-		else:
-			crate_items.append(hand_slot_item.duplicate(true))
-		hand_slot_item = {}
+	hand_slot_item = {}
 
 	_refresh_equipped_visuals()
 	player_died_with_inventory.emit(last_death_position, killer_name, crate_items)
@@ -1529,16 +1759,13 @@ func _handle_tool_and_hotbar_inputs(delta: float) -> void:
 		elif drop_id == "talkboy_decoy":
 			_deploy_held_talkboy_decoy()
 			return
-		if not hand_slot_item.is_empty():
-			_drop_hand_item_to_floor("Pressed [G] Drop")
-		else:
-			_drop_active_hotbar_slot_to_floor()
+		_drop_active_hotbar_slot_to_floor()
 		return
 
 	if voice_menu_open:
 		return
 
-	# Strict 4-Slot Hotbar selection [1]–[4]
+	# Strict 4-Slot Hotbar selection [1]–[4] (Empty slot = Bare Hands!)
 	if Input.is_action_just_pressed("hotbar_1"):
 		_select_hotbar_slot(0)
 	elif Input.is_action_just_pressed("hotbar_2"):
@@ -1551,7 +1778,7 @@ func _handle_tool_and_hotbar_inputs(delta: float) -> void:
 	var cur_item := get_current_active_item()
 	var cur_id: String = cur_item.get("id", "")
 
-	# If holding the Death Inventory Crate in Hands: stored items are NOT usable until opened!
+	# If holding the Death Inventory Crate in the active slot: stored items are NOT usable until opened!
 	# Pressing Primary Use [LMB] or Secondary [RMB] opens the crate and spills all items onto the floor!
 	if cur_id == "death_crate":
 		if (Input.is_action_just_pressed("tool_secondary") or Input.is_action_just_pressed("primary_use")) and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
@@ -1559,8 +1786,7 @@ func _handle_tool_and_hotbar_inputs(delta: float) -> void:
 		return
 
 	# [RMB] ("tool_secondary"): Secondary / Alt Function of Equipped Item OR Toggle Night-Vision on an Actual Placed Video Camera
-	# OR Cycle Camera Locations when aiming directly at a Mounted Cart CCTV Monitor!
-	# Note: [E] ("secondary_action") is strictly reserved for interacting with World Objects that cannot be picked up (Carts, Elevator Buttons, Benches, etc.)!
+	# OR Open Cart Display Menu / Cycle Photos & Cameras when aiming directly at a Mounted Cart Display!
 	if Input.is_action_just_pressed("tool_secondary") and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
 		var look_origin := main_camera.global_position if main_camera else (global_position + Vector3(0.0, 1.4, 0.0))
 		var look_fwd := (-main_camera.global_transform.basis.z.normalized()) if main_camera else (-global_transform.basis.z.normalized())
@@ -1573,14 +1799,17 @@ func _handle_tool_and_hotbar_inputs(delta: float) -> void:
 					pcam.toggle_night_vision()
 					play_flashlight_click(pcam.ir_night_vision_on)
 					return
-		# If aiming directly at a mounted Cart CCTV Monitor, [RMB] cycles its camera locations!
+		# If aiming directly at a mounted Cart Display, [RMB] opens the Cart Display & Still Photo Gallery Menu (and cycles photos/cameras)!
 		if cur_id != "cctv_monitor":
 			for mon_node in get_tree().get_nodes_in_group("cart_computer_monitors"):
 				var mon := mon_node as VideoAndAudioSurveillance.CartComputerMonitor
 				if mon and mon.is_mounted_on_cart and global_position.distance_to(mon.global_position) < 2.8:
 					var to_mon := (mon.global_position - look_origin).normalized()
 					if look_fwd.dot(to_mon) > 0.72:
-						mon.cycle_camera_or_pan()
+						if get_parent() != null and get_parent().has_method("open_cart_display_menu"):
+							get_parent().call("open_cart_display_menu", mon)
+						else:
+							mon.cycle_camera_or_pan()
 						play_flashlight_click(true)
 						return
 		_use_secondary_mode_toggle(cur_id)
@@ -1600,38 +1829,76 @@ func _handle_tool_and_hotbar_inputs(delta: float) -> void:
 		_tracked_ghost_world_pos = Vector3.ZERO
 		proton_heat = maxf(0.0, proton_heat - 28.0 * delta)
 
+	# Release any grabbed physics door if LMB is no longer held, player switched out of Empty Hands, or walked out of reach
+	if is_instance_valid(grabbed_physics_door):
+		if not Input.is_action_pressed("primary_use") or not is_bare_handed() or global_position.distance_to(grabbed_physics_door.global_position) > 3.35:
+			if grabbed_physics_door.has_method("end_grab"):
+				grabbed_physics_door.call("end_grab")
+			grabbed_physics_door = null
+
 	if cur_id != "proton_gun" and Input.is_action_just_pressed("primary_use") and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
+		# 1. In Empty Hands (`cur_id.is_empty()`), holding [LMB] on a Changing Room / Closet Physics Door grabs it so mouse drag swings it!
+		if cur_id.is_empty():
+			var looked_door := get_looked_at_physics_door(2.95, 0.48)
+			if looked_door != null:
+				grabbed_physics_door = looked_door
+				if grabbed_physics_door.has_method("begin_grab"):
+					grabbed_physics_door.call("begin_grab", self)
+				return
+		# 2. [LMB] Moves / Releases the Cart whenever looking at a Cart (requires Bare Hands to start pushing!) or when already pushing a Cart!
+		var looked_cart := get_looked_at_cart(3.15, 0.52)
+		if is_pushing_cart():
+			for node in get_tree().get_nodes_in_group("mall_carts"):
+				var c := node as MallCartSystem
+				if c and c.is_attached_to_player and c.attached_player == self:
+					c.detach_from_player(false)
+					return
+		elif looked_cart != null:
+			looked_cart.toggle_attach(self)
+			return
 		_use_primary_tool_action(cur_id)
 
 ## Cycles through the 4 hotbar slots [1]-[4] via Mouse Wheel Up (-1) or Mouse Wheel Down (+1).
 func cycle_hotbar_slot(step: int) -> void:
+	if is_pushing_cart():
+		GameState.status_message.emit(
+			"Hands are gripping the Cart! Press [LMB] to release/park the Cart before cycling hotbar slots [1-4].",
+			Color(1.0, 0.72, 0.35)
+		)
+		return
 	var next_slot := (active_slot + step) % 4
 	if next_slot < 0:
 		next_slot += 4
 	_select_hotbar_slot(next_slot)
 
-## Switching to a 1-4 hotbar slot while holding an item in Hands:
-## - If the Hands item is hotbar-compatible AND the player has an open hotbar slot, it stores it.
-## - Otherwise (Hands-Only item like Death Crate / Hydraulic Assembly / Fuse Crate / CCTV Monitor, OR no open hotbar slot),
-##   switching to [1]-[4] or scrolling the mouse wheel automatically drops the Hands item onto the floor!
+## Switching to a [1]-[4] hotbar slot:
+## - Blocked while actively pushing a Cart (`is_pushing_cart()`).
+## - If the currently active slot holds a Two-Handed / Bulky item (`can_store_in_hotbar == false`, e.g. Death Crate, Heavy Hydraulic, Escalator Fuse, CCTV Monitor, Assembled Video Rig),
+##   switching away from that slot automatically drops the bulky item onto the floor!
 func _select_hotbar_slot(slot: int) -> void:
+	if is_pushing_cart():
+		GameState.status_message.emit(
+			"Hands are gripping the Cart! Press [LMB] to release/park the Cart before switching hotbar slots [1-4].",
+			Color(1.0, 0.72, 0.35)
+		)
+		return
 	var clamped := clampi(slot, 0, 3)
-	if not hand_slot_item.is_empty():
-		var can_hotbar: bool = hand_slot_item.get("can_store_in_hotbar", false)
-		var empty_idx := clamped if hotbar_slots[clamped].is_empty() else _find_first_empty_hotbar_slot()
-		if can_hotbar and empty_idx != -1:
-			hotbar_slots[empty_idx] = hand_slot_item
-			hand_slot_item = {}
-			GameState.status_message.emit("Moved %s from Hands into Hotbar Slot [%d]." % [hotbar_slots[empty_idx].get("name", "Tool"), empty_idx + 1], Color(0.55, 0.95, 1.0))
-		else:
-			_drop_hand_item_to_floor("Switched to Hotbar [%d] with no slot for Hand item" % (clamped + 1))
+	if clamped != active_slot and active_slot >= 0 and active_slot < 4 and not hotbar_slots[active_slot].is_empty():
+		var cur_held := hotbar_slots[active_slot]
+		if not bool(cur_held.get("can_store_in_hotbar", true)):
+			var dropped_name := str(cur_held.get("name", "Bulky Item"))
+			_drop_active_hotbar_slot_to_floor()
+			GameState.status_message.emit(
+				"Dropped two-handed %s onto the floor (Bulky items cannot be pocketed when switching to Slot [%d])." % [dropped_name, clamped + 1],
+				Color(1.0, 0.76, 0.32)
+			)
 
 	active_slot = clamped
 	_refresh_equipped_visuals()
 
 func get_slot_subtext(item_data: Dictionary) -> String:
 	if item_data.is_empty():
-		return "EMPTY"
+		return "EMPTY HAND"
 	var item_id: String = str(item_data.get("id", ""))
 	var is_on: bool = bool(item_data.get("powered_on", true))
 	match item_id:
@@ -1642,7 +1909,7 @@ func get_slot_subtext(item_data: Dictionary) -> String:
 				return "OFF (SILENT)"
 			return "ON (IR °F)" if use_fahrenheit else "ON (IR °C)"
 		"spirit_box":
-			return ("ON %.1f FM" % spirit_box_channels[spirit_box_channel_idx]) if is_on else "OFF (SILENT)"
+			return ("ON %s" % get_spirit_box_freq_label(true)) if is_on else "OFF [LMB:ON]"
 		"uv_blacklight":
 			if not is_on:
 				return "OFF"
@@ -1667,6 +1934,9 @@ func get_slot_subtext(item_data: Dictionary) -> String:
 		"cctv_monitor":
 			if not is_on:
 				return "OFF [LMB:ON]"
+			if int(item_data.get("display_mode", 0)) == 1:
+				var ph_cnt: int = GameState.captured_still_photos.size() if "captured_still_photos" in GameState else 0
+				return "PHOTOS (%d)" % ph_cnt
 			return "CAM %02d [RMB:NEXT]" % (int(item_data.get("active_cam_idx", 0)) + 1)
 		"walkie_talkie":
 			return ("ON CH-%d [B:PTT]" % (walkie_channel_idx + 1)) if is_on else "OFF (SILENT)"
@@ -1677,6 +1947,8 @@ func get_slot_subtext(item_data: Dictionary) -> String:
 			return "2-HANDED"
 		"escalator_fuse":
 			return "RELAY FUSE"
+		"surrender_keep_relic":
+			return "OFFER [E]"
 		_:
 			return "READY"
 
@@ -1759,13 +2031,20 @@ func _tick_live_equipment_indicators(delta: float) -> void:
 	var emf_lvl: int = 1
 	var temp_c: float = 20.5
 	var spirit_tell: String = "STATIC SCANNING..."
+	var cur_sb_freq := get_current_spirit_box_freq()
+	if absf(cur_sb_freq - 317.0) < 1.0:
+		spirit_tell = "SAFE HINT: 03 - 17 - AM"
+	elif absf(cur_sb_freq - 660.0) < 1.0:
+		spirit_tell = "EVP: 03:17 AM TIMECARD"
+	elif absf(cur_sb_freq - 1080.0) < 1.0:
+		spirit_tell = "HIDE OUT OF GHOST LoS"
 	var weak_pct: float = 0.0
 	var ghost_dist: float = 999.0
 
 	if g and not g.is_resolved:
 		ghost_dist = global_position.distance_to(g.global_position)
 		weak_pct = g.weakened_percent
-		if ghost_dist <= 16.0:
+		if ghost_dist <= 16.0 and absf(cur_sb_freq - 317.0) >= 1.0:
 			spirit_tell = g.get_disposition_tell_short()
 		if ghost_dist <= 2.6:
 			emf_lvl = 5
@@ -1831,7 +2110,7 @@ func _tick_live_equipment_indicators(delta: float) -> void:
 	else:
 		_thermal_beep_timer = 0.0
 
-	# 3. Spirit Box Radio Static Loop (Tuned down in volume; plays while Spirit Box is powered ON in hand or hotbar!)
+	# 3. Spirit Box Radio Static Loop + Periodic Audible Hint Broadcasts (plays while Spirit Box is powered ON in hand or hotbar!)
 	if spirit_static_player and not is_floating_essence:
 		if is_carrying_powered_on_item_id("spirit_box"):
 			if not spirit_static_player.playing:
@@ -1839,8 +2118,12 @@ func _tick_live_equipment_indicators(delta: float) -> void:
 			var stow_atten := 0.0 if (ind_slot == 2 and cur_on) else -5.0
 			spirit_static_player.volume_db = lerpf(-13.0, -19.5, clampf(ghost_dist / 16.0, 0.0, 1.0)) + stow_atten
 			spirit_static_player.pitch_scale = randf_range(0.96, 1.05) if ghost_dist < 8.0 else 1.0
+			_radio_hint_broadcast_timer += delta
+			if _radio_hint_broadcast_timer >= 6.5:
+				_trigger_spirit_box_radio_broadcast(false)
 		elif spirit_static_player.playing:
 			spirit_static_player.stop()
+			_radio_hint_broadcast_timer = 0.0
 
 	if ind_slot < 0:
 		return
@@ -1918,6 +2201,8 @@ func _tick_live_equipment_indicators(delta: float) -> void:
 	if str(cur_item.get("id", "")) == "filled_ectoplasm_canister":
 		filled_lbl = "FULL: $%d (%s)" % [int(cur_item.get("bounty_value", 180)), str(cur_item.get("captured_entity", "Ghost")).left(12)]
 	var cctv_idx: int = int(cur_item.get("active_cam_idx", 0))
+	var mon_mode: int = int(cur_item.get("display_mode", 0))
+	var mon_p_idx: int = int(cur_item.get("active_photo_idx", 0))
 
 	indicator_rig.update_indicators(
 		ind_slot,
@@ -1941,16 +2226,14 @@ func _tick_live_equipment_indicators(delta: float) -> void:
 		cur_can_charge,
 		filled_lbl,
 		cam_nv_on,
-		cctv_idx
+		cctv_idx,
+		mon_mode,
+		mon_p_idx
 	)
 
 func _recharge_carried_canisters(delta: float) -> void:
 	var max_t: float = GameState.get_canister_max_deployed_time() if GameState.has_method("get_canister_max_deployed_time") else 18.0
 	var rate: float = 6.0 * (1.5 if GameState.canister_upgrade_level >= 2 else 1.0)
-	if not hand_slot_item.is_empty() and str(hand_slot_item.get("id", "")) == "ectoplasm_canister":
-		var cur_t: float = float(hand_slot_item.get("deployed_seconds_left", max_t))
-		if cur_t < max_t:
-			hand_slot_item["deployed_seconds_left"] = minf(max_t, cur_t + rate * delta)
 	for i in range(4):
 		if not hotbar_slots[i].is_empty() and str(hotbar_slots[i].get("id", "")) == "ectoplasm_canister":
 			var cur_t: float = float(hotbar_slots[i].get("deployed_seconds_left", max_t))
@@ -1959,8 +2242,6 @@ func _recharge_carried_canisters(delta: float) -> void:
 
 func get_carried_filled_canisters_count() -> int:
 	var cnt := 0
-	if not hand_slot_item.is_empty() and str(hand_slot_item.get("id", "")) == "filled_ectoplasm_canister":
-		cnt += 1
 	for i in range(4):
 		if not hotbar_slots[i].is_empty() and str(hotbar_slots[i].get("id", "")) == "filled_ectoplasm_canister":
 			cnt += 1
@@ -1968,8 +2249,6 @@ func get_carried_filled_canisters_count() -> int:
 
 func get_carried_filled_canisters_total_value() -> int:
 	var total := 0
-	if not hand_slot_item.is_empty() and str(hand_slot_item.get("id", "")) == "filled_ectoplasm_canister":
-		total += int(hand_slot_item.get("bounty_value", 180))
 	for i in range(4):
 		if not hotbar_slots[i].is_empty() and str(hotbar_slots[i].get("id", "")) == "filled_ectoplasm_canister":
 			total += int(hotbar_slots[i].get("bounty_value", 180))
@@ -1980,17 +2259,6 @@ func sell_all_carried_filled_canisters() -> int:
 	var sold_count := 0
 	var total_earned := 0
 	var names_sold: Array[String] = []
-	if not hand_slot_item.is_empty() and str(hand_slot_item.get("id", "")) == "filled_ectoplasm_canister":
-		var b_val: int = int(hand_slot_item.get("bounty_value", 180))
-		var ent_name: String = str(hand_slot_item.get("captured_entity", "Captured Ghost"))
-		var s_id: String = str(hand_slot_item.get("captured_store_id", ""))
-		if not s_id.is_empty():
-			GameState.resolved_stores[s_id] = "Sold Filled Ectoplasm Canister to Trader Chen ($%d)" % b_val
-		total_earned += b_val
-		sold_count += 1
-		names_sold.append(ent_name)
-		hand_slot_item = {}
-
 	for i in range(4):
 		if not hotbar_slots[i].is_empty() and str(hotbar_slots[i].get("id", "")) == "filled_ectoplasm_canister":
 			var b_val: int = int(hotbar_slots[i].get("bounty_value", 180))
@@ -2064,7 +2332,7 @@ func _tick_proton_beam_targets(delta: float) -> void:
 			rotation.y = _yaw
 			head_pivot.rotation.x = _pitch
 
-## Sets the separate Ectoplasm Canister item from the player's hotbar/hands onto the floor in CLOSED state!
+## Sets the separate Ectoplasm Canister item from the player's hotbar onto the floor in CLOSED state!
 ## Walk up to it and press [E] to KICK & OPEN it so it starts sucking the ghost in!
 func _deploy_held_ectoplasm_canister() -> bool:
 	var cur := get_current_active_item()
@@ -2072,9 +2340,7 @@ func _deploy_held_ectoplasm_canister() -> bool:
 		return false
 	var max_t: float = GameState.get_canister_max_deployed_time() if GameState.has_method("get_canister_max_deployed_time") else 18.0
 	var carried_charge: float = float(cur.get("deployed_seconds_left", max_t))
-	if not hand_slot_item.is_empty() and str(hand_slot_item.get("id", "")) == "ectoplasm_canister":
-		hand_slot_item = {}
-	elif active_slot >= 0 and active_slot < 4 and str(hotbar_slots[active_slot].get("id", "")) == "ectoplasm_canister":
+	if active_slot >= 0 and active_slot < 4 and str(hotbar_slots[active_slot].get("id", "")) == "ectoplasm_canister":
 		hotbar_slots[active_slot] = {}
 	else:
 		return false
@@ -2112,10 +2378,15 @@ func _use_secondary_mode_toggle(cur_id: String) -> void:
 			GameState.status_message.emit("Thermal Scanner Units [RMB]: %s" % ("Fahrenheit (°F)" if use_fahrenheit else "Celsius (°C)"), Color(0.65, 0.95, 1.0))
 		"spirit_box":
 			spirit_box_channel_idx = (spirit_box_channel_idx + 1) % spirit_box_channels.size()
-			var freq: float = spirit_box_channels[spirit_box_channel_idx]
+			var freq: float = get_current_spirit_box_freq()
 			AcousticVoipManager.active_spirit_box_channel = freq
+			if active_slot >= 0 and active_slot < 4 and not hotbar_slots[active_slot].is_empty():
+				hotbar_slots[active_slot]["powered_on"] = true
+				hotbar_slots[active_slot]["spirit_freq"] = freq
+			spirit_box_power_on = true
 			play_flashlight_click(true)
-			GameState.status_message.emit("Spirit Box Channel / Sweep [RMB]: Tuned to %.1f FM (Press [J] or [B] to speak to the Ghost!)" % freq, Color(0.95, 0.72, 0.35))
+			_refresh_equipped_visuals()
+			_trigger_spirit_box_radio_broadcast(true)
 			if absf(freq - 104.7) < 0.1:
 				GameState.discover_lore("LORE_RADIO_104_7", true)
 		"uv_blacklight":
@@ -2154,9 +2425,7 @@ func _use_secondary_mode_toggle(cur_id: String) -> void:
 		"video_camera", "assembled_video_rig":
 			var cur_cam := get_current_active_item()
 			var next_nv := not bool(cur_cam.get("ir_night_vision_on", true))
-			if not hand_slot_item.is_empty() and (str(hand_slot_item.get("id", "")) == "video_camera" or str(hand_slot_item.get("id", "")) == "assembled_video_rig"):
-				hand_slot_item["ir_night_vision_on"] = next_nv
-			elif active_slot >= 0 and active_slot < 4 and not hotbar_slots[active_slot].is_empty():
+			if active_slot >= 0 and active_slot < 4 and not hotbar_slots[active_slot].is_empty():
 				hotbar_slots[active_slot]["ir_night_vision_on"] = next_nv
 			play_flashlight_click(next_nv)
 			_refresh_equipped_visuals()
@@ -2167,22 +2436,44 @@ func _use_secondary_mode_toggle(cur_id: String) -> void:
 				Color(0.90, 0.94, 1.0) if next_nv else Color(0.80, 0.86, 0.94)
 			)
 		"cctv_monitor":
-			var cams := VideoAndAudioSurveillance.get_placed_cameras_sorted(get_tree())
+			var cur_mon := get_current_active_item()
+			var cur_disp_mode := int(cur_mon.get("display_mode", 0))
+			var photos: Array = GameState.captured_still_photos if "captured_still_photos" in GameState else []
 			play_flashlight_click(true)
+			if cur_disp_mode == 1 or (VideoAndAudioSurveillance.get_placed_cameras_sorted(get_tree()).is_empty() and not photos.is_empty()):
+				hotbar_slots[active_slot]["display_mode"] = 1
+				if photos.is_empty():
+					GameState.status_message.emit(
+						"Cart Display [RMB]: 0 Still Photos taken yet! Equip a Still Camera and press [LMB] to snap photos (or press [LMB] to open the Cart Display Menu).",
+						Color(0.85, 0.92, 1.0)
+					)
+				else:
+					var next_p_idx := (int(cur_mon.get("active_photo_idx", 0)) + 1) % photos.size()
+					hotbar_slots[active_slot]["active_photo_idx"] = next_p_idx
+					var p_entry: Dictionary = photos[next_p_idx]
+					GameState.status_message.emit(
+						"Cart Display Still Photo Gallery [RMB] (%d/%d): %s (%d★ | +$%d)! (Press [LMB] for Display Menu, or [E]/[G] near Cart to mount)" % [
+							next_p_idx + 1, photos.size(), str(p_entry.get("title", "Still Photo")), int(p_entry.get("stars", 0)), int(p_entry.get("reward", 0))
+						],
+						Color(0.45, 1.0, 0.78)
+					)
+				_refresh_equipped_visuals()
+				return
+			var cams := VideoAndAudioSurveillance.get_placed_cameras_sorted(get_tree())
 			if cams.is_empty():
 				GameState.status_message.emit(
-					"Portable CCTV Monitor [RMB]: No deployed Video Cameras found — pick up a Video Camera [F], turn it ON [LMB], and place it [G]!",
+					"Cart Display [RMB]: No deployed Video Cameras or Still Photos yet — press [LMB] to open the Cart Display Menu!",
 					Color(0.85, 0.92, 1.0)
 				)
 				return
-			var cur_idx := int(hand_slot_item.get("active_cam_idx", 0))
+			var cur_idx := int(cur_mon.get("active_cam_idx", 0))
 			var next_idx := (cur_idx + 1) % cams.size()
-			hand_slot_item["active_cam_idx"] = next_idx
+			hotbar_slots[active_slot]["active_cam_idx"] = next_idx
 			_refresh_equipped_visuals()
 			var sel_cam := cams[next_idx]
 			_log_handheld_cctv_bounty(next_idx)
 			GameState.status_message.emit(
-				"Portable CCTV Monitor [RMB]: Cycled to Camera Location CAM %02d [%s] (%d/%d)! (Press [G] near Push Cart to mount back onto the Cart)" % [
+				"Cart Display [RMB]: Cycled to Camera Location CAM %02d [%s] (%d/%d)! (Press [LMB] for Photo Gallery Menu, or [E]/[G] near Cart to mount)" % [
 					sel_cam.camera_index, sel_cam.store_id, next_idx + 1, cams.size()
 				],
 				Color(0.88, 0.94, 1.0)
@@ -2210,16 +2501,11 @@ func _use_primary_tool_action(cur_id: String) -> void:
 				play_flashlight_click(pcam.is_powered_on)
 				return
 
-	# If looking directly at a mounted Cart CCTV Monitor within 2.8m (and not already holding the monitor), [LMB] toggles its power ON/OFF!
-	if cur_id != "cctv_monitor":
-		for mon_node in get_tree().get_nodes_in_group("cart_computer_monitors"):
-			var mon := mon_node as VideoAndAudioSurveillance.CartComputerMonitor
-			if mon and mon.is_mounted_on_cart and global_position.distance_to(mon.global_position) < 2.8:
-				var to_mon := (mon.global_position - look_origin).normalized()
-				if look_fwd.dot(to_mon) > 0.72:
-					var pwr_on := mon.toggle_monitor_power()
-					play_flashlight_click(pwr_on)
-					return
+	# If Empty Hand is active (`cur_id == ""`), [LMB] interacts with world environment objects!
+	if cur_id.is_empty():
+		if get_parent() != null and get_parent().has_method("trigger_empty_hand_world_interact"):
+			get_parent().call("trigger_empty_hand_world_interact", self)
+		return
 
 	match cur_id:
 		"emf_reader", "thermal_scanner", "spirit_box", "uv_blacklight":
@@ -2233,7 +2519,7 @@ func _use_primary_tool_action(cur_id: String) -> void:
 		"filled_ectoplasm_canister":
 			var cur_f := get_current_active_item()
 			GameState.status_message.emit(
-				"Canister is FULL (%s — Worth $%d)! Take it to Trader Chen [-14.2, 0, 0] and press [F] to sell it and buy a new Empty Canister!" % [
+				"Canister is FULL (%s — Worth $%d)! Take it to Trader Chen [-14.2, 0, 0] and press [E] to sell it and buy a new Empty Canister!" % [
 					str(cur_f.get("captured_entity", "Ghost")), int(cur_f.get("bounty_value", 180))
 				],
 				Color(1.0, 0.88, 0.35)
@@ -2242,12 +2528,23 @@ func _use_primary_tool_action(cur_id: String) -> void:
 			if not _try_combine_video_camera_and_stand():
 				toggle_active_gadget_power()
 		"cctv_monitor":
-			toggle_active_gadget_power()
+			var cur_mon := get_current_active_item()
+			if get_parent() != null and get_parent().has_method("open_cart_display_menu"):
+				var any_mon: VideoAndAudioSurveillance.CartComputerMonitor = null
+				for m_node in get_tree().get_nodes_in_group("cart_computer_monitors"):
+					any_mon = m_node as VideoAndAudioSurveillance.CartComputerMonitor
+					if any_mon != null:
+						break
+				get_parent().call("open_cart_display_menu", any_mon)
+			else:
+				var next_mode := 1 if int(cur_mon.get("display_mode", 0)) == 0 else 0
+				hotbar_slots[active_slot]["display_mode"] = next_mode
+				_refresh_equipped_visuals()
 			if is_item_powered_on(get_current_active_item()):
-				_log_handheld_cctv_bounty(int(hand_slot_item.get("active_cam_idx", 0)))
+				_log_handheld_cctv_bounty(int(cur_mon.get("active_cam_idx", 0)))
 		"camera_stand":
 			if not _try_combine_video_camera_and_stand():
-				_drop_hand_item_to_floor("Set Camera Tripod Stand on Floor")
+				_drop_active_hotbar_slot_to_floor()
 		"audio_recorder":
 			_record_handheld_evp_sample()
 		"sls_camera", "ecto_viewmaster", "barcode_scanner", "parabolic_mic", "laser_grid_dome", "flashbulb_cube", "pink_salt_pouch", "hinoki_censer", "eas_pedestal_ward", "talkboy_decoy", "uv_chalk_spray", "shutter_hand_crank", "master_keyring", "floor_sweeper", "walkie_talkie", "pa_intercom_hack", "cart_tow_hook", "gremlin_zapper_cage", "cart_proximity_horn", "jump_starter_pack", "helium_balloon", "mannequin_disguise", "price_slasher_baton":
@@ -2291,11 +2588,11 @@ func _try_combine_video_camera_and_stand() -> bool:
 	if has_cam and has_stand:
 		consume_carried_item_id("video_camera")
 		consume_carried_item_id("camera_stand")
-		hand_slot_item = make_item_data("assembled_video_rig")
+		receive_item_from_cart(make_item_data("assembled_video_rig"))
 		play_flashlight_click(true)
 		_refresh_equipped_visuals()
 		GameState.status_message.emit(
-			"Snapped Video Camera onto Tripod Stand -> Carrying Assembled Video Camera Rig in HANDS (1.45m Eye-Level + Motorized Pan | [LMB/G] Place on Floor, [E] Hang on Cart Hook)!",
+			"Snapped Video Camera onto Tripod Stand -> Carrying Assembled Video Camera Rig in Slot [%d] (1.45m Eye-Level + Motorized Pan | [LMB/G] Place on Floor, [E] Hang on Cart Hook)!" % (active_slot + 1),
 			Color(0.35, 1.0, 0.78)
 		)
 		return true
@@ -2314,11 +2611,11 @@ func _try_combine_video_camera_and_stand() -> bool:
 				drop.remove_from_group("world_dropped_items")
 				drop.queue_free()
 				consume_carried_item_id("camera_stand")
-				hand_slot_item = make_item_data("assembled_video_rig")
+				receive_item_from_cart(make_item_data("assembled_video_rig"))
 				play_flashlight_click(true)
 				_refresh_equipped_visuals()
 				GameState.status_message.emit(
-					"Snapped Video Camera onto Tripod Stand -> Carrying Assembled Video Camera Rig in HANDS (1.45m Eye-Level | [LMB/G] Place on Floor)!",
+					"Snapped Video Camera onto Tripod Stand -> Carrying Assembled Video Camera Rig in Slot [%d] (1.45m Eye-Level | [LMB/G] Place on Floor)!" % (active_slot + 1),
 					Color(0.35, 1.0, 0.78)
 				)
 				return true
@@ -2330,7 +2627,7 @@ func _try_combine_video_camera_and_stand() -> bool:
 				drop.remove_from_group("world_dropped_items")
 				drop.queue_free()
 				consume_carried_item_id("video_camera")
-				hand_slot_item = make_item_data("assembled_video_rig")
+				receive_item_from_cart(make_item_data("assembled_video_rig"))
 				play_flashlight_click(true)
 				_refresh_equipped_visuals()
 				GameState.status_message.emit(
@@ -2617,9 +2914,7 @@ func _execute_expanded_gadget_action(cur_id: String, is_secondary: bool) -> void
 			if charges_left <= 0:
 				consume_carried_item_id("pink_salt_pouch")
 			else:
-				if not hand_slot_item.is_empty() and str(hand_slot_item.get("id", "")) == "pink_salt_pouch":
-					hand_slot_item["charges"] = charges_left
-				elif active_slot >= 0 and active_slot < 4 and str(hotbar_slots[active_slot].get("id", "")) == "pink_salt_pouch":
+				if active_slot >= 0 and active_slot < 4 and str(hotbar_slots[active_slot].get("id", "")) == "pink_salt_pouch":
 					hotbar_slots[active_slot]["charges"] = charges_left
 				_refresh_equipped_visuals()
 			GameState.status_message.emit("Poured 1.8m Himalayan Pink Salt Threshold Line (%d/3 charges left) — Stuns hunting ghosts for 4.0s & forces a UV footprint!" % max(0, charges_left), Color(1.0, 0.65, 0.85))
@@ -2801,6 +3096,7 @@ func _snap_evidence_photo() -> void:
 		play_flashlight_click(false)
 		GameState.status_message.emit("Photo Camera out of film exposures (0/10)!", Color(1.0, 0.4, 0.4))
 		return
+	var snap_tex: Texture2D = indicator_rig.capture_still_viewfinder_image() if indicator_rig != null else null
 	photo_exposures_left -= 1
 	_flash_decay = 1.0
 	flash_omni.visible = true
@@ -2814,30 +3110,45 @@ func _snap_evidence_photo() -> void:
 		if grem and global_position.distance_to(grem.global_position) <= 7.5:
 			grem.stun_gremlin("Camera Xenon Flash")
 
+	var near_sid := _infer_nearest_store_id()
 	var ghost := _get_nearest_ghost()
 	if ghost and not ghost.is_resolved:
 		var dist := global_position.distance_to(ghost.global_position)
 		if (ghost.current_phase == StoreGhost.GhostPhase.VISIBLE_WARNING or ghost.current_phase == StoreGhost.GhostPhase.VISIBLE_HUNT) and dist <= 12.0:
-			GameState.add_cash(100, "5-STAR GHOST PHOTOGRAPH (%s)" % ghost.ghost_name)
+			var g_title := "5-Star Ghost Photograph (%s)" % ghost.ghost_name
+			GameState.add_cash(100, g_title.to_upper())
+			GameState.register_still_photo(snap_tex, g_title, 5, 100, ghost.store_id)
 			if dist <= 6.5:
 				ghost.apply_camera_flash_stun(4.0)
 			return
 		elif dist <= 8.5:
+			var e_title := "4-Star Ectoplasmic / UV Evidence (%s)" % ghost.store_id
 			GameState.add_cash(65, "4-STAR ECTOPLASMIC / UV EVIDENCE PHOTO")
+			GameState.register_still_photo(snap_tex, e_title, 4, 65, ghost.store_id)
 			return
 
 	var cam_eye := main_camera.global_position if main_camera else (global_position + Vector3(0.0, 1.55, 0.0))
 	var cam_fwd := (-main_camera.global_transform.basis.z.normalized()) if main_camera else (-global_transform.basis.z.normalized())
 	var aimed_man := _find_aimed_group_node("mall_mannequins", cam_eye, cam_fwd, 9.5, 0.72)
 	if aimed_man != null:
+		var m_name := str(aimed_man.get_meta("mannequin_name", "Uncanny Display Mannequin"))
 		GameState.add_cash(30, "2-STAR UNCANNY MANNEQUIN PHOTO")
+		GameState.register_still_photo(snap_tex, "2-Star Uncanny Mannequin (%s)" % m_name, 2, 30, near_sid)
 		GameState.status_message.emit(
-			"Polaroid Developed (+$30): You photographed the Display Mannequin... In the flash exposure, its head is tilted 30° toward the lens.",
+			"Polaroid Developed (+$30 — Saved to Cart Display Gallery): You photographed the Display Mannequin... In the flash exposure, its head is tilted 30° toward the lens.",
 			Color(1.0, 0.62, 0.32)
 		)
 		return
 
+	var aimed_npc := _find_aimed_group_node("mall_npcs", cam_eye, cam_fwd, 9.5, 0.72)
+	if aimed_npc != null:
+		var n_name := str(aimed_npc.get_meta("npc_name", "Mall Staff")).split(" (")[0]
+		GameState.add_cash(30, "2-STAR SUBJECT PHOTO (%s)" % n_name.to_upper())
+		GameState.register_still_photo(snap_tex, "2-Star Subject (%s)" % n_name, 2, 30, near_sid)
+		return
+
 	GameState.add_cash(30, "2-STAR ANOMALY / PROP PHOTO")
+	GameState.register_still_photo(snap_tex, "2-Star Mall Anomaly / Prop (%s)" % near_sid, 2, 30, near_sid)
 
 func _find_aimed_group_node(group_name: String, origin: Vector3, forward: Vector3, max_dist: float, min_dot: float = 0.72) -> Node3D:
 	var best_node: Node3D = null
@@ -3029,15 +3340,13 @@ func _get_nearest_ghost() -> StoreGhost:
 func get_hotbar_bar_summary() -> String:
 	var parts: Array[String] = []
 	for i in range(4):
-		var slot_name: String = hotbar_slots[i].get("name", "Empty").split(" (")[0]
-		if hand_slot_item.is_empty() and active_slot == i:
+		var slot_name: String = hotbar_slots[i].get("name", "Bare Hands").split(" (")[0]
+		if active_slot == i:
 			parts.append("[color=#ffe680][b][%d: %s][/b][/color]" % [i + 1, slot_name])
 		else:
 			parts.append("[%d: %s]" % [i + 1, slot_name])
-	var hand_str: String = "Empty"
-	if not hand_slot_item.is_empty():
-		hand_str = "[color=#ffaa44][b]%s (Switch [1-4] Drops if No Slot)[/b][/color]" % hand_slot_item.get("name", "Item")
-	return "%s  |  [b]Hands (5th):[/b] %s" % [" ".join(parts), hand_str]
+	var lock_note := "  |  [color=#66f2ff][b][PUSHING CART — HOTBAR LOCKED][/b][/color]" if is_pushing_cart() else ""
+	return "%s%s" % [" ".join(parts), lock_note]
 
 func get_active_tool_mode_text() -> String:
 	if is_floating_essence:
@@ -3047,21 +3356,23 @@ func get_active_tool_mode_text() -> String:
 	var cur_on: bool = is_item_powered_on(cur)
 	match cur_id:
 		"death_crate":
-			return "HANDS-ONLY CRATE (Items Sealed & Unusable!) — Press [LMB] or [RMB] to Open & Spill Items to Floor!"
+			return "TWO-HANDED CRATE (Items Sealed & Unusable!) — Press [LMB] or [RMB] to Open & Spill Items to Floor (Switching [1-4] Drops)!"
 		"heavy_hydraulic":
-			return "HANDS-ONLY TWO-HANDED CARRY (-50% Speed | [G] or [1-4] Drop | [E] Install at F2 Freight Elevator)"
+			return "TWO-HANDED CARRY (-50% Speed | Switching [1-4] or [G] Drops | [E] Install at F2 Freight Elevator)"
 		"escalator_fuse":
-			return "HANDS-ONLY RELAY FUSE CRATE ([E] Insert at Escalator Breaker | [G] or [1-4] Drop)"
+			return "TWO-HANDED RELAY FUSE CRATE ([E] Insert at Escalator Breaker | Switching [1-4] or [G] Drops)"
 		"emf_reader":
 			return "5-LED EMF Reader [%s] ([LMB] Toggle ON/OFF | [RMB] Calibrate | [G] Drop)" % ("ON — Beeping" if cur_on else "OFF — Silent")
 		"thermal_scanner":
 			return "Digital IR Thermometer [%s] ([LMB] Toggle ON/OFF | [RMB] °C/°F | [G] Drop)" % ("ON" if cur_on else "OFF — Silent")
 		"spirit_box":
-			return "Spirit Box %.1f FM [%s] ([LMB] Toggle ON/OFF | [RMB] Tune FM/Sweep | [J/B] Speak | [G] Drop)" % [spirit_box_channels[spirit_box_channel_idx], "ON — Static" if cur_on else "OFF — Silent"]
+			return "Spirit Box Radio %s [%s] ([LMB] ON/OFF | [RMB] Tune FM/AM | [R] Switch AM/FM Band | [J/B] Speak | [G] Drop)" % [
+				get_spirit_box_freq_label(), "ON — Broadcast Active" if cur_on else "OFF — Silent"
+			]
 		"uv_blacklight":
 			return "UV Blacklight [%s] ([LMB] Toggle ON/OFF | [RMB] 22°/40° Beam | [G] Drop)" % ("ON" if cur_on else "OFF")
 		"photo_camera":
-			return "Exposures: %d/10 | [LMB] Xenon Flash ($30-$100 + 4s Stun | [G] Drop)" % photo_exposures_left
+			return "Exposures: %d/10 | [LMB] Snap Photo ($30-$100 + Saved to Cart Display Gallery | [G] Drop)" % photo_exposures_left
 		"light_remote":
 			return "60m Light Remote ([LMB/RMB] Toggle Ceiling Fixtures or Light Cart | [G] Drop)"
 		"proton_gun":
@@ -3076,16 +3387,19 @@ func get_active_tool_mode_text() -> String:
 			return "Empty Canister (Charge: %.0fs/%.0fs | Circle: %.1fm) | [LMB/G] Set on Floor | [RMB] Circle Size (Kick & Open on Floor with [E]!)" % [chg_t, max_t, r_m]
 		"filled_ectoplasm_canister":
 			return "FILLED CANISTER (%s — Worth $%d) | Once Full Must Be Sold to Trader Chen [E]!" % [
-				str(cur.get("captured_entity", "Ghost")), int(cur.get("bounty_value", 180))
+				str(cur.get("captured_entity", "Ghost")), int(cur_f_or_cur_entity_val(cur))
 			]
 		"video_camera":
 			var nv_on := bool(cur.get("ir_night_vision_on", true))
-			return "Video Camera [%s] ([LMB/G] Place Camera | [RMB] Toggle Night-Vision ON/OFF | [E] Pan on Cart CCTV)" % ("IR NIGHT-VISION ON" if nv_on else "COLOR (NV OFF)")
+			return "Video Camera [%s] ([LMB] Toggle ON/OFF | [RMB] Night-Vision | [G] Place Camera)" % ("IR NIGHT-VISION ON" if nv_on else "COLOR (NV OFF)")
 		"camera_stand":
-			return "HANDS-ONLY Camera Tripod Stand ([LMB/RMB] Snap Video Camera onto Stand | [G] Place on Floor)"
+			return "TWO-HANDED Camera Tripod Stand ([LMB/RMB] Snap Video Camera onto Stand | Switching [1-4] or [G] Places on Floor)"
 		"assembled_video_rig":
 			var nv_on_rig := bool(cur.get("ir_night_vision_on", true))
-			return "HANDS-ONLY Assembled Video Camera Rig [%s] ([LMB/G] Place Rig | [RMB] Toggle Night-Vision ON/OFF)" % ("IR NIGHT-VISION ON" if nv_on_rig else "COLOR (NV OFF)")
+			return "TWO-HANDED Assembled Video Camera Rig [%s] ([LMB] Toggle ON/OFF | [RMB] Night-Vision | Switching [1-4] or [G] Places Rig)" % ("IR NIGHT-VISION ON" if nv_on_rig else "COLOR (NV OFF)")
+		"cctv_monitor":
+			var ph_cnt: int = GameState.captured_still_photos.size() if "captured_still_photos" in GameState else 0
+			return "TWO-HANDED Cart Display ([LMB] Open Photo Gallery (%d) & CCTV Menu | [RMB] Next Photo/Cam | [E/G] Mount on Cart)" % ph_cnt
 		"audio_recorder":
 			return "Paranormal Audio Recorder ([LMB] Record High-Gain EVP | [RMB] Playback %s (+$75) | [G] Place on Floor)" % ("REVERSED" if audio_recorder_reverse_mode else "FORWARD")
 		"walkie_talkie":
@@ -3093,5 +3407,12 @@ func get_active_tool_mode_text() -> String:
 			return "2-Way Walkie-Talkie [%s | %s] ([LMB] Toggle ON/OFF | [RMB] Channel/Sweep | [B] Press-to-Talk)" % ["ON" if cur_on else "OFF", wt_ch]
 		_:
 			if not cur.is_empty():
-				return "%s ([LMB] Use Item | [RMB] Secondary Function | [F] Pick Up | [G] Drop/Place)" % str(cur.get("name", "Gadget"))
-			return "Empty Slot — Walk up to any Tool or Crate and press [F] to pick up!"
+				return "%s ([LMB] Use Item | [RMB] Secondary Function | [E] World Interact | [G] Drop/Place)" % str(cur.get("name", "Gadget"))
+			if is_pushing_cart():
+				return "BARE HANDS (Slot [%d] — GRIPPING & PUSHING CART) — Hotbar Locked | Press [LMB] to Release & Park Cart!" % (active_slot + 1)
+			if is_instance_valid(grabbed_physics_door):
+				return "BARE HANDS (Slot [%d] — GRABBING DOOR) — Hold [LMB] & Drag Mouse to Swing Door Open/Shut!" % (active_slot + 1)
+			return "BARE HANDS (Slot [%d]) — [Hold LMB + Drag Mouse] Swing Changing Room Doors | [LMB] Grab Cart | [F/E] Pick Up & World Interact!" % (active_slot + 1)
+
+func cur_f_or_cur_entity_val(cur: Dictionary) -> int:
+	return int(cur.get("bounty_value", 180))
