@@ -819,6 +819,37 @@ func _apply_proton_beam_local(delta: float, beam_target_pos: Vector3, ray_power:
 			ghost_name, ghost_hp, max_ghost_hp, weakened_percent, ray_lvl
 		]
 
+## Called when a player's Tamed Pet Ghost Companion attacks or body-blocks/decoys this Store Ghost!
+## Deals direct HP damage, resets HP regeneration delay, reveals the ghost, and optionally applies a decoy stun.
+func apply_pet_ghost_attack(damage: float, stun_sec: float, attacker_name: String, is_hunt_decoy: bool = false) -> float:
+	if is_resolved:
+		return 0.0
+	var prev_hp := ghost_hp
+	visual_root.visible = true
+	_regen_delay_timer = maxf(_regen_delay_timer, regen_delay_after_beam + 2.0)
+	ghost_hp = maxf(0.0, ghost_hp - maxf(0.0, damage))
+	var dealt := prev_hp - ghost_hp
+	weakened_percent = clampf((1.0 - (ghost_hp / maxf(max_ghost_hp, 1.0))) * 100.0, 0.0, 100.0)
+	if stun_sec > 0.0:
+		stun_timer = maxf(stun_timer, stun_sec)
+	if overhead_label:
+		if is_hunt_decoy:
+			overhead_label.text = "%s [HP: %.0f / %.0f (%.0f%% WEAKENED)]\n[DECOY INTERCEPTED BY %s — STUNNED %.1fs!]" % [
+				ghost_name, ghost_hp, max_ghost_hp, weakened_percent, attacker_name.to_upper(), stun_timer
+			]
+			overhead_label.modulate = Color(1.0, 0.88, 0.35)
+		elif ghost_hp <= max_ghost_hp * 0.15 or weakened_percent >= 85.0:
+			overhead_label.text = "%s [HP: %.0f / %.0f (%.0f%% WEAKENED) — READY FOR CANISTER CAPTURE!]" % [
+				ghost_name, ghost_hp, max_ghost_hp, weakened_percent
+			]
+			overhead_label.modulate = Color(0.3, 1.0, 0.55)
+		else:
+			overhead_label.text = "%s [HP: %.0f / %.0f | WEAKENED: %.0f%%]\n[STRUCK BY PET %s (-%.0f HP)!]" % [
+				ghost_name, ghost_hp, max_ghost_hp, weakened_percent, attacker_name.to_upper(), dealt
+			]
+			overhead_label.modulate = Color(0.45, 0.96, 1.0)
+	return dealt
+
 func resolve_forcefully_into_canister(canister_pos: Vector3) -> void:
 	_apply_forceful_resolution_local(canister_pos)
 	if MultiplayerManager != null and MultiplayerManager.is_coop_active and multiplayer.has_multiplayer_peer():

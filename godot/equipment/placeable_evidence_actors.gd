@@ -223,6 +223,8 @@ class EctoplasmCanisterTrap extends Node3D:
 	var captured_entity_name: String = ""
 	var captured_bounty_value: int = 180
 	var captured_store_id: String = ""
+	var is_creature_ghost: bool = false
+	var captured_creature_species: String = ""
 	var capture_progress: float = 0.0
 	var vortex_light: OmniLight3D = null
 	var label_3d: Label3D = null
@@ -394,10 +396,16 @@ class EctoplasmCanisterTrap extends Node3D:
 		if label_3d == null:
 			return
 		if is_captured:
-			label_3d.text = "FILLED ECTOPLASM CANISTER [%s — Sell Value: $%d]\n[Once Full Must Be Sold! Press F to Pick Up & Sell to Trader Chen!]" % [
-				captured_entity_name, captured_bounty_value
-			]
-			label_3d.modulate = Color(1.0, 0.92, 0.35)
+			if is_creature_ghost:
+				label_3d.text = "CREATURE ECTOPLASM CANISTER [%s — Pet Candidate!]\n[Press F to Pick Up -> Take to Pet Taming Sanctuary [E] to Tame Into Companion!]" % [
+					captured_entity_name
+				]
+				label_3d.modulate = Color(0.55, 0.96, 1.0)
+			else:
+				label_3d.text = "FILLED ECTOPLASM CANISTER [%s — Sell Value: $%d]\n[Once Full Must Be Sold! Press F to Pick Up & Sell to Trader Chen!]" % [
+					captured_entity_name, captured_bounty_value
+				]
+				label_3d.modulate = Color(1.0, 0.92, 0.35)
 		elif is_open_sucking:
 			label_3d.text = "ECTOPLASM CANISTER [OPEN & SUCKING — %.1fs / %.0fs Left | %.1fm Circle]\n[Wrangle Weakened Ghost Inside Circle | E: Kick Again | F: Pick Up & Recharge]" % [
 				deployed_seconds_left, max_deployed_seconds, capture_radius
@@ -421,16 +429,19 @@ class EctoplasmCanisterTrap extends Node3D:
 			disc_mat.albedo_color = Color(col.r, col.g, col.b, disc_alpha)
 			disc_mat.emission = col
 
-	func _mark_filled_with_ghost(entity_name: String, bounty_val: int, store_tag: String = "") -> void:
+	func _mark_filled_with_ghost(entity_name: String, bounty_val: int, store_tag: String = "", creature_flag: bool = false, creature_species: String = "") -> void:
 		is_captured = true
 		is_open_sucking = false
 		captured_entity_name = entity_name
 		captured_bounty_value = bounty_val
 		captured_store_id = store_tag
+		is_creature_ghost = creature_flag
+		captured_creature_species = creature_species
+		var fill_col := Color(0.38, 0.95, 1.0) if creature_flag else Color(1.0, 0.85, 0.25)
 		if vortex_light:
-			vortex_light.light_color = Color(1.0, 0.85, 0.25)
+			vortex_light.light_color = fill_col
 			vortex_light.light_energy = 3.2
-		_set_ring_color(Color(1.0, 0.85, 0.25), 0.26, 3.6)
+		_set_ring_color(fill_col, 0.26, 3.6)
 		_refresh_idle_label()
 
 	func _physics_process(delta: float) -> void:
@@ -489,6 +500,35 @@ class EctoplasmCanisterTrap extends Node3D:
 						active_target_name = "Hallway Gremlin (HP %.0f/%.0f — Damage Below %.0f HP with Ray Gun!)" % [
 							grem.ghost_hp, grem.max_ghost_hp, grem.max_ghost_hp * 0.25
 						]
+
+		# 1B. Check Wild Creature Ghosts (Spectral Bat, Phantom Cat, Ectoplasm Hound) inside the Open Canister's Circular Capture Range
+		if not capturing_now:
+			for cg_node in get_tree().get_nodes_in_group("creature_ghosts"):
+				var cg := cg_node as Node3D
+				if cg and not bool(cg.get("is_captured")) and not bool(cg.get("is_tamed")):
+					if is_point_inside_capture_circle(cg.global_position):
+						var cg_hp := float(cg.get("ghost_hp"))
+						var cg_max_hp := maxf(1.0, float(cg.get("max_ghost_hp")))
+						var cg_weak := float(cg.get("weakened_percent"))
+						var cg_name := str(cg.get("creature_display_name"))
+						var cg_species := str(cg.get("species_id"))
+						if cg_hp <= cg_max_hp * 0.35 or cg_weak >= 65.0:
+							capturing_now = true
+							active_target_name = "%s (HP %.0f/%.0f)" % [cg_name, cg_hp, cg_max_hp]
+							var pull_dir := (global_position - cg.global_position)
+							pull_dir.y = 0.0
+							if pull_dir.length() > 0.12:
+								cg.global_position += pull_dir.normalized() * minf(1.65 * speed_mult * delta, pull_dir.length())
+							capture_progress = minf(100.0, capture_progress + 62.0 * speed_mult * delta)
+							if capture_progress >= 100.0:
+								if cg.has_method("capture_into_canister"):
+									cg.call("capture_into_canister", global_position)
+								_mark_filled_with_ghost(cg_name, 120, "", true, cg_species)
+								return
+						else:
+							active_target_name = "%s (HP %.0f/%.0f — Damage Below %.0f HP with Ray Gun!)" % [
+								cg_name, cg_hp, cg_max_hp, cg_max_hp * 0.35
+							]
 
 		# 2. Check Store Ghosts inside the Open Canister's Circular Capture Range (ONLY inside `capture_radius`, NOT the whole store!)
 		if not capturing_now:

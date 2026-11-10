@@ -320,6 +320,57 @@ static func make_item_data(item_id: String) -> Dictionary:
 				"can_power_toggle": false,
 				"makes_noise_when_on": false,
 			}
+		"ecto_treat":
+			return {
+				"id": "ecto_treat",
+				"name": "Spectral Ecto-Treat (Pet Food & Taming)",
+				"short_label": "ECTO-TREAT",
+				"icon_symbol": "[TRT]",
+				"accent_color": Color(0.38, 1.0, 0.82),
+				"model_path": "",
+				"can_store_in_hotbar": true,
+				"two_handed_slow": false,
+				"indicator_slot": -1,
+				"powered_on": true,
+				"can_power_toggle": false,
+				"makes_noise_when_on": false,
+				"tame_boost": 50.0,
+				"mood_boost": 45.0,
+			}
+		"mall_snack":
+			return {
+				"id": "mall_snack",
+				"name": "Food Court Salmon Bite (Pet Snack)",
+				"short_label": "MALL SNACK",
+				"icon_symbol": "[SNK]",
+				"accent_color": Color(1.0, 0.78, 0.35),
+				"model_path": "",
+				"can_store_in_hotbar": true,
+				"two_handed_slow": false,
+				"indicator_slot": -1,
+				"powered_on": true,
+				"can_power_toggle": false,
+				"makes_noise_when_on": false,
+				"tame_boost": 38.0,
+				"mood_boost": 40.0,
+			}
+		"spirit_trinket":
+			return {
+				"id": "spirit_trinket",
+				"name": "Glowing Collar Bell Trinket (Pet Toy)",
+				"short_label": "BELL TOY",
+				"icon_symbol": "[BEL]",
+				"accent_color": Color(0.85, 0.58, 1.0),
+				"model_path": "",
+				"can_store_in_hotbar": true,
+				"two_handed_slow": false,
+				"indicator_slot": -1,
+				"powered_on": true,
+				"can_power_toggle": false,
+				"makes_noise_when_on": false,
+				"tame_boost": 45.0,
+				"mood_boost": 50.0,
+			}
 		_:
 			if ExpandedMallGadgets.has_expanded_item(item_id):
 				return ExpandedMallGadgets.get_expanded_item_catalog_entry(item_id)
@@ -335,13 +386,21 @@ static func make_item_data(item_id: String) -> Dictionary:
 				"indicator_slot": -1,
 			}
 
-static func make_filled_canister_item_data(entity_name: String, bounty_val: int, store_id: String = "") -> Dictionary:
+static func make_filled_canister_item_data(entity_name: String, bounty_val: int, store_id: String = "", is_creature: bool = false, creature_species: String = "") -> Dictionary:
 	var d := make_item_data("filled_ectoplasm_canister")
 	d["captured_entity"] = entity_name
 	d["bounty_value"] = bounty_val
 	d["captured_store_id"] = store_id
-	d["name"] = "Filled Canister (%s — $%d)" % [entity_name, bounty_val]
-	d["short_label"] = "FULL ($%d)" % bounty_val
+	d["is_creature_ghost"] = is_creature
+	d["creature_species"] = creature_species
+	if is_creature:
+		d["name"] = "Creature Canister (%s — Tame at Sanctuary!)" % entity_name
+		d["short_label"] = "PET CANISTER"
+		d["icon_symbol"] = "[PET]"
+		d["accent_color"] = Color(0.42, 0.96, 1.0)
+	else:
+		d["name"] = "Filled Canister (%s — $%d)" % [entity_name, bounty_val]
+		d["short_label"] = "FULL ($%d)" % bounty_val
 	return d
 
 func is_local_player() -> bool:
@@ -1545,11 +1604,13 @@ func _drop_active_hotbar_slot_to_floor() -> void:
 		f_trap._mark_filled_with_ghost(
 			str(item_data.get("captured_entity", "Captured Ghost")),
 			int(item_data.get("bounty_value", 180)),
-			str(item_data.get("captured_store_id", ""))
+			str(item_data.get("captured_store_id", "")),
+			bool(item_data.get("is_creature_ghost", false)),
+			str(item_data.get("creature_species", ""))
 		)
 		hotbar_slots[active_slot] = {}
 		_refresh_equipped_visuals()
-		GameState.status_message.emit("Set %s down where you are looking (Look at it + [F] to pick up and sell to Trader Chen!)." % item_data.get("name", "Filled Canister"), Color(1.0, 0.86, 0.32))
+		GameState.status_message.emit("Set %s down where you are looking (Look at it + [F] to pick up!)." % item_data.get("name", "Filled Canister"), Color(1.0, 0.86, 0.32))
 		return
 
 	item_data["spirit_freq"] = spirit_box_channels[spirit_box_channel_idx]
@@ -1926,7 +1987,11 @@ func get_slot_subtext(item_data: Dictionary) -> String:
 			var chg: float = float(item_data.get("deployed_seconds_left", max_t))
 			return "%.0fs | R:%.1fm" % [chg, canister_radius_presets[clampi(canister_radius_idx, 0, canister_radius_presets.size() - 1)]]
 		"filled_ectoplasm_canister":
+			if bool(item_data.get("is_creature_ghost", false)):
+				return "TAME [E]"
 			return "SELL ($%d)" % int(item_data.get("bounty_value", 180))
+		"ecto_treat", "mall_snack", "spirit_trinket":
+			return "FEED/TAME [E]"
 		"video_camera", "assembled_video_rig":
 			if not is_on:
 				return "OFF [LMB:ON]"
@@ -2318,6 +2383,23 @@ func _tick_proton_beam_targets(delta: float) -> void:
 					best_track_dist = d
 					best_track_pos = chest_pos
 					_tracked_ghost_hp_text = "GREMLIN HP %.0f/%.0f" % [grem.ghost_hp, grem.max_ghost_hp]
+
+	for cg_node in get_tree().get_nodes_in_group("creature_ghosts"):
+		var cg := cg_node as Node3D
+		if cg and not bool(cg.get("is_captured")) and not bool(cg.get("is_tamed")):
+			var hover_h := float(cg.get("hover_height")) if cg.get("hover_height") != null else 0.55
+			var chest_pos := cg.global_position + Vector3(0.0, hover_h, 0.0)
+			var to_cg := chest_pos - main_camera.global_position
+			var d := to_cg.length()
+			if d <= 10.5 and rad_to_deg(forward.angle_to(to_cg.normalized())) <= 34.0:
+				if cg.has_method("apply_proton_beam"):
+					cg.call("apply_proton_beam", delta, beam_target_pos, ray_power, ray_dps)
+				if d < best_track_dist:
+					best_track_dist = d
+					best_track_pos = chest_pos
+					_tracked_ghost_hp_text = "%s HP %.0f/%.0f" % [
+						str(cg.get("short_species_label")), float(cg.get("ghost_hp")), float(cg.get("max_ghost_hp"))
+					]
 
 	# If a ghost is locked in the beam, the Ray Gun visually tracks it AND softly tracks its movement with the camera!
 	if best_track_pos != Vector3.ZERO:
