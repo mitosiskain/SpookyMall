@@ -24,3 +24,8 @@ Follow these rules WITHOUT EXCEPTION on every turn in this workspace:
 
 ## 5. Imported Asset Library (Already Ready in Root)
 - `ExternalAssets/`, `SourceAssets/`, `animation and models/`, and `VoiceModels/` stay at their root `res://` paths with intact `.import` files so 3D models and audio can be instanced directly inside `.tscn` scenes without re-importing.
+
+## 6. Obsidian Gym Launcher & "What's Needed" Scratchpad
+- Test gyms and sandbox notes live in `/run/media/mitosiskain/junk drive but it_s fast/Antigravity/ObsidianVault/Projects/Megamall Anomaly/Test Gyms/` (hub: `00_Test_Gyms_Hub.md`, template: `_Test_Gym_Template.md`).
+- Whenever creating or renaming a gym (`scenes/gyms/gym_*.tscn`), create/update its Obsidian note with **`## How to Open in Editor & Playtest`** at the top and **`## What's Needed / My Notes (Human Scratchpad)`** right below it, and register it in `00_Test_Gyms_Hub.md`.
+- **Protect Human Notes:** Read the user's `What's Needed / My Notes` scratchpad when working on a gym, and **never** overwrite or delete their scratchpad bullets unless explicitly asked.
