@@ -1,0 +1,384 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/prefabs/player_controller.tscn" id="1_player"]
+[ext_resource type="PackedScene" path="res://scenes/prefabs/hinged_door.tscn" id="2_door"]
+[ext_resource type="PackedScene" path="res://scenes/prefabs/wall_switch.tscn" id="3_switch"]
+[ext_resource type="PackedScene" path="res://scenes/prefabs/prop_physics_box.tscn" id="4_crate"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
+sky_top_color = Color(0.08, 0.11, 0.17, 1)
+sky_horizon_color = Color(0.2, 0.24, 0.31, 1)
+ground_bottom_color = Color(0.06, 0.07, 0.09, 1)
+ground_horizon_color = Color(0.16, 0.18, 0.22, 1)
+
+[sub_resource type="Sky" id="Sky_gym"]
+sky_material = SubResource("ProceduralSkyMaterial_sky")
+
+[sub_resource type="Environment" id="Environment_gym"]
+background_mode = 2
+sky = SubResource("Sky_gym")
+ambient_light_source = 2
+ambient_light_color = Color(0.16, 0.18, 0.23, 1)
+ambient_light_energy = 0.45
+tonemap_mode = 2
+ssao_enabled = true
+glow_enabled = true
+
+[sub_resource type="StandardMaterial3D" id="Mat_Floor"]
+albedo_color = Color(0.19, 0.21, 0.24, 1)
+roughness = 0.88
+
+[sub_resource type="StandardMaterial3D" id="Mat_Wall"]
+albedo_color = Color(0.32, 0.34, 0.38, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="Mat_Ceiling"]
+albedo_color = Color(0.24, 0.25, 0.28, 1)
+roughness = 0.9
+
+[sub_resource type="StandardMaterial3D" id="Mat_Table"]
+albedo_color = Color(0.38, 0.35, 0.31, 1)
+roughness = 0.78
+
+[sub_resource type="BoxMesh" id="Mesh_Floor"]
+material = SubResource("Mat_Floor")
+size = Vector3(20, 0.5, 16)
+
+[sub_resource type="BoxShape3D" id="Shape_Floor"]
+size = Vector3(20, 0.5, 16)
+
+[sub_resource type="BoxMesh" id="Mesh_OuterWallNS"]
+material = SubResource("Mat_Wall")
+size = Vector3(18.4, 3.2, 0.24)
+
+[sub_resource type="BoxShape3D" id="Shape_OuterWallNS"]
+size = Vector3(18.4, 3.2, 0.24)
+
+[sub_resource type="BoxMesh" id="Mesh_OuterWallEW"]
+material = SubResource("Mat_Wall")
+size = Vector3(0.24, 3.2, 14.4)
+
+[sub_resource type="BoxShape3D" id="Shape_OuterWallEW"]
+size = Vector3(0.24, 3.2, 14.4)
+
+[sub_resource type="BoxMesh" id="Mesh_EndWallSeg"]
+material = SubResource("Mat_Wall")
+size = Vector3(2.35, 3.2, 0.22)
+
+[sub_resource type="BoxShape3D" id="Shape_EndWallSeg"]
+size = Vector3(2.35, 3.2, 0.22)
+
+[sub_resource type="BoxMesh" id="Mesh_MidWallSeg"]
+material = SubResource("Mat_Wall")
+size = Vector3(4.7, 3.2, 0.22)
+
+[sub_resource type="BoxShape3D" id="Shape_MidWallSeg"]
+size = Vector3(4.7, 3.2, 0.22)
+
+[sub_resource type="BoxMesh" id="Mesh_Transom"]
+material = SubResource("Mat_Wall")
+size = Vector3(1.3, 0.85, 0.22)
+
+[sub_resource type="BoxShape3D" id="Shape_Transom"]
+size = Vector3(1.3, 0.85, 0.22)
+
+[sub_resource type="BoxMesh" id="Mesh_RoomDivider"]
+material = SubResource("Mat_Wall")
+size = Vector3(0.22, 3.2, 6.0)
+
+[sub_resource type="BoxShape3D" id="Shape_RoomDivider"]
+size = Vector3(0.22, 3.2, 6.0)
+
+[sub_resource type="BoxMesh" id="Mesh_RoomsRoof"]
+material = SubResource("Mat_Ceiling")
+size = Vector3(18.4, 0.25, 6.4)
+
+[sub_resource type="BoxShape3D" id="Shape_RoomsRoof"]
+size = Vector3(18.4, 0.25, 6.4)
+
+[sub_resource type="BoxMesh" id="Mesh_Table"]
+material = SubResource("Mat_Table")
+size = Vector3(1.6, 0.82, 0.9)
+
+[sub_resource type="BoxShape3D" id="Shape_Table"]
+size = Vector3(1.6, 0.82, 0.9)
+
+[node name="GymDoorsSwitches" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_gym")
+
+[node name="Lighting" type="Node3D" parent="."]
+
+[node name="SunLight" type="DirectionalLight3D" parent="Lighting"]
+transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 0, 10, 8)
+light_energy = 0.55
+shadow_enabled = true
+
+[node name="LobbyLightWest" type="OmniLight3D" parent="Lighting"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.5, 2.85, 3.8)
+light_color = Color(1, 0.96, 0.9, 1)
+light_energy = 1.4
+shadow_enabled = true
+omni_range = 12.0
+
+[node name="LobbyLightEast" type="OmniLight3D" parent="Lighting"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.5, 2.85, 3.8)
+light_color = Color(1, 0.96, 0.9, 1)
+light_energy = 1.4
+shadow_enabled = true
+omni_range = 12.0
+
+[node name="Room1CeilingLight" type="OmniLight3D" parent="Lighting"]
+visible = false
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 2.75, -3)
+light_color = Color(1, 0.94, 0.82, 1)
+light_energy = 2.2
+shadow_enabled = true
+omni_range = 8.0
+
+[node name="Room2CeilingLight" type="OmniLight3D" parent="Lighting"]
+visible = false
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.75, -3)
+light_color = Color(0.86, 0.95, 1, 1)
+light_energy = 2.2
+shadow_enabled = true
+omni_range = 8.0
+
+[node name="Room3CeilingLight" type="OmniLight3D" parent="Lighting"]
+visible = false
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 2.75, -3)
+light_color = Color(0.95, 1, 0.9, 1)
+light_energy = 2.2
+shadow_enabled = true
+omni_range = 8.0
+
+[node name="Architecture" type="Node3D" parent="."]
+
+[node name="Floor" type="StaticBody3D" parent="Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.25, 1)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Architecture/Floor"]
+mesh = SubResource("Mesh_Floor")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Architecture/Floor"]
+shape = SubResource("Shape_Floor")
+
+[node name="BackNorthWall" type="StaticBody3D" parent="Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, -6.1)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Architecture/BackNorthWall"]
+mesh = SubResource("Mesh_OuterWallNS")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Architecture/BackNorthWall"]
+shape = SubResource("Shape_OuterWallNS")
+
+[node name="FrontSouthWall" type="StaticBody3D" parent="Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, 8.1)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Architecture/FrontSouthWall"]
+mesh = SubResource("Mesh_OuterWallNS")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Architecture/FrontSouthWall"]
+shape = SubResource("Shape_OuterWallNS")
+
+[node name="WestWall" type="StaticBody3D" parent="Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.1, 1.6, 1)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Architecture/WestWall"]
+mesh = SubResource("Mesh_OuterWallEW")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Architecture/WestWall"]
+shape = SubResource("Shape_OuterWallEW")
+
+[node name="EastWall" type="StaticBody3D" parent="Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.1, 1.6, 1)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Architecture/EastWall"]
+mesh = SubResource("Mesh_OuterWallEW")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Architecture/EastWall"]
+shape = SubResource("Shape_OuterWallEW")
+
+[node name="PartitionFarLeft" type="StaticBody3D" parent="Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.825, 1.6, 0)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Architecture/PartitionFarLeft"]
+mesh = SubResource("Mesh_EndWallSeg")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Architecture/PartitionFarLeft"]
+shape = SubResource("Shape_EndWallSeg")
+
+[node name="PartitionMidLeft" type="StaticBody3D" parent="Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 1.6, 0)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Architecture/PartitionMidLeft"]
+mesh = SubResource("Mesh_MidWallSeg")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Architecture/PartitionMidLeft"]
+shape = SubResource("Shape_MidWallSeg")
+
+[node name="PartitionMidRight" type="StaticBody3D" parent="Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 1.6, 0)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Architecture/PartitionMidRight"]
+mesh = SubResource("Mesh_MidWallSeg")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Architecture/PartitionMidRight"]
+shape = SubResource("Shape_MidWallSeg")
+
+[node name="PartitionFarRight" type="StaticBody3D" parent="Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.825, 1.6, 0)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Architecture/PartitionFarRight"]
+mesh = SubResource("Mesh_EndWallSeg")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Architecture/PartitionFarRight"]
+shape = SubResource("Shape_EndWallSeg")
+
+[node name="Transom1" type="StaticBody3D" parent="Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 2.775, 0)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Architecture/Transom1"]
+mesh = SubResource("Mesh_Transom")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Architecture/Transom1"]
+shape = SubResource("Shape_Transom")
+
+[node name="Transom2" type="StaticBody3D" parent="Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.775, 0)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Architecture/Transom2"]
+mesh = SubResource("Mesh_Transom")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Architecture/Transom2"]
+shape = SubResource("Shape_Transom")
+
+[node name="Transom3" type="StaticBody3D" parent="Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 2.775, 0)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Architecture/Transom3"]
+mesh = SubResource("Mesh_Transom")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Architecture/Transom3"]
+shape = SubResource("Shape_Transom")
+
+[node name="DividerWallWest" type="StaticBody3D" parent="Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 1.6, -3)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Architecture/DividerWallWest"]
+mesh = SubResource("Mesh_RoomDivider")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Architecture/DividerWallWest"]
+shape = SubResource("Shape_RoomDivider")
+
+[node name="DividerWallEast" type="StaticBody3D" parent="Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 1.6, -3)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Architecture/DividerWallEast"]
+mesh = SubResource("Mesh_RoomDivider")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Architecture/DividerWallEast"]
+shape = SubResource("Shape_RoomDivider")
+
+[node name="RoomsCeiling" type="StaticBody3D" parent="Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.325, -3)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Architecture/RoomsCeiling"]
+mesh = SubResource("Mesh_RoomsRoof")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Architecture/RoomsCeiling"]
+shape = SubResource("Shape_RoomsRoof")
+
+[node name="DoorsAndSwitches" type="Node3D" parent="."]
+
+[node name="Room1Door" parent="DoorsAndSwitches" instance=ExtResource("2_door")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 0, 0)
+door_name = "Storage Door"
+
+[node name="Room1LightSwitch" parent="DoorsAndSwitches" node_paths=PackedStringArray("target_lights") instance=ExtResource("3_switch")]
+transform = Transform3D(-4.37114e-08, 0, -1, 0, 1, 0, 1, 0, -4.37114e-08, -3.11, 1.32, -1.35)
+switch_name = "Storage Light Switch"
+target_lights = [NodePath("../../Lighting/Room1CeilingLight")]
+
+[node name="Room1Sign" type="Label3D" parent="DoorsAndSwitches"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 2.55, 0.14)
+text = "ROOM 1: UNLOCKED SWING DOOR + INTERIOR LIGHT SWITCH"
+font_size = 28
+outline_size = 8
+
+[node name="CenterSecurityDoor" parent="DoorsAndSwitches" instance=ExtResource("2_door")]
+door_name = "Security Room Door"
+is_locked = true
+
+[node name="SecurityUnlockSwitch" parent="DoorsAndSwitches" node_paths=PackedStringArray("linked_doors") instance=ExtResource("3_switch")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.05, 1.32, 0.11)
+switch_name = "Security Door Lock"
+linked_doors = [NodePath("../CenterSecurityDoor")]
+door_action = 0
+
+[node name="Room2LightSwitch" parent="DoorsAndSwitches" node_paths=PackedStringArray("target_lights") instance=ExtResource("3_switch")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.35, -5.98)
+switch_name = "Security Room Lights"
+target_lights = [NodePath("../../Lighting/Room2CeilingLight")]
+
+[node name="Room2Sign" type="Label3D" parent="DoorsAndSwitches"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.55, 0.14)
+text = "ROOM 2: LOCKED DOOR + WALL UNLOCK SWITCH"
+font_size = 28
+outline_size = 8
+
+[node name="RightServiceDoor" parent="DoorsAndSwitches" instance=ExtResource("2_door")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 0, 0)
+door_name = "Two-Way Service Door"
+min_angle_degrees = -95.0
+max_angle_degrees = 95.0
+
+[node name="PoweredDoorSwitch" parent="DoorsAndSwitches" node_paths=PackedStringArray("target_lights", "linked_doors") instance=ExtResource("3_switch")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.95, 1.32, 0.11)
+switch_name = "Service Door & Light Control"
+target_lights = [NodePath("../../Lighting/Room3CeilingLight")]
+linked_doors = [NodePath("../RightServiceDoor")]
+door_action = 1
+
+[node name="Room3Sign" type="Label3D" parent="DoorsAndSwitches"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 2.55, 0.14)
+text = "ROOM 3: TWO-WAY DOOR + POWERED SWITCH OPENER"
+font_size = 28
+outline_size = 8
+
+[node name="Props" type="Node3D" parent="."]
+
+[node name="LobbyBench" type="StaticBody3D" parent="Props"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.8, 0.41, 4.2)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Props/LobbyBench"]
+mesh = SubResource("Mesh_Table")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Props/LobbyBench"]
+shape = SubResource("Shape_Table")
+
+[node name="LobbyCrate1" parent="Props" instance=ExtResource("4_crate")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.15, 1.05, 4.2)
+
+[node name="LobbyCrate2" parent="Props" instance=ExtResource("4_crate")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.45, 1.05, 4.2)
+
+[node name="FloorCrate3" parent="Props" instance=ExtResource("4_crate")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.65, 0.23, 4.2)
+
+[node name="SecurityDesk" type="StaticBody3D" parent="Props"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.41, -4.5)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Props/SecurityDesk"]
+mesh = SubResource("Mesh_Table")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Props/SecurityDesk"]
+shape = SubResource("Shape_Table")
+
+[node name="SecurityCrate" parent="Props" instance=ExtResource("4_crate")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.05, -4.5)
+prop_name = "Evidence Crate"
+
+[node name="PlayerController" parent="." instance=ExtResource("1_player")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 5.8)

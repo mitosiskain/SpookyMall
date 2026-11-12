@@ -1,0 +1,597 @@
+[gd_scene load_steps=56 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/prefabs/player_controller.tscn" id="1_player"]
+[ext_resource type="PackedScene" path="res://scenes/prefabs/prop_physics_box.tscn" id="2_box_prefab"]
+[ext_resource type="Script" path="res://scripts/grabbable_prop.gd" id="3_prop_script"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
+sky_top_color = Color(0.11, 0.15, 0.22, 1)
+sky_horizon_color = Color(0.27, 0.32, 0.39, 1)
+ground_bottom_color = Color(0.08, 0.09, 0.11, 1)
+ground_horizon_color = Color(0.21, 0.24, 0.29, 1)
+
+[sub_resource type="Sky" id="Sky_gym"]
+sky_material = SubResource("ProceduralSkyMaterial_sky")
+
+[sub_resource type="Environment" id="Environment_gym"]
+background_mode = 2
+sky = SubResource("Sky_gym")
+tonemap_mode = 2
+ssao_enabled = true
+glow_enabled = true
+
+[sub_resource type="StandardMaterial3D" id="Mat_Floor"]
+albedo_color = Color(0.19, 0.21, 0.24, 1)
+roughness = 0.88
+
+[sub_resource type="StandardMaterial3D" id="Mat_Wall"]
+albedo_color = Color(0.31, 0.33, 0.37, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="Mat_Table"]
+albedo_color = Color(0.38, 0.35, 0.32, 1)
+roughness = 0.78
+
+[sub_resource type="StandardMaterial3D" id="Mat_Shelf"]
+albedo_color = Color(0.28, 0.34, 0.4, 1)
+roughness = 0.75
+
+[sub_resource type="StandardMaterial3D" id="Mat_SnagWall"]
+albedo_color = Color(0.36, 0.4, 0.45, 1)
+roughness = 0.8
+
+[sub_resource type="StandardMaterial3D" id="Mat_BinRim"]
+albedo_color = Color(0.25, 0.48, 0.38, 1)
+roughness = 0.72
+
+[sub_resource type="StandardMaterial3D" id="Mat_BinTarget"]
+albedo_color = Color(0.88, 0.7, 0.22, 1)
+roughness = 0.65
+
+[sub_resource type="StandardMaterial3D" id="Mat_LightParcel"]
+albedo_color = Color(0.32, 0.75, 0.92, 1)
+roughness = 0.55
+
+[sub_resource type="StandardMaterial3D" id="Mat_Ball"]
+albedo_color = Color(0.92, 0.44, 0.28, 1)
+roughness = 0.45
+
+[sub_resource type="StandardMaterial3D" id="Mat_MedCrate"]
+albedo_color = Color(0.84, 0.62, 0.24, 1)
+roughness = 0.72
+
+[sub_resource type="StandardMaterial3D" id="Mat_HeavyDrum"]
+albedo_color = Color(0.36, 0.52, 0.3, 1)
+metallic = 0.25
+roughness = 0.6
+
+[sub_resource type="StandardMaterial3D" id="Mat_TooHeavy"]
+albedo_color = Color(0.22, 0.23, 0.26, 1)
+metallic = 0.65
+roughness = 0.45
+
+[sub_resource type="StandardMaterial3D" id="Mat_Pin"]
+albedo_color = Color(0.92, 0.88, 0.82, 1)
+roughness = 0.5
+
+[sub_resource type="BoxMesh" id="Mesh_Floor"]
+material = SubResource("Mat_Floor")
+size = Vector3(28, 0.5, 28)
+
+[sub_resource type="BoxShape3D" id="Shape_Floor"]
+size = Vector3(28, 0.5, 28)
+
+[sub_resource type="BoxMesh" id="Mesh_WallNS"]
+material = SubResource("Mat_Wall")
+size = Vector3(29, 3, 0.5)
+
+[sub_resource type="BoxShape3D" id="Shape_WallNS"]
+size = Vector3(29, 3, 0.5)
+
+[sub_resource type="BoxMesh" id="Mesh_WallEW"]
+material = SubResource("Mat_Wall")
+size = Vector3(0.5, 3, 28)
+
+[sub_resource type="BoxShape3D" id="Shape_WallEW"]
+size = Vector3(0.5, 3, 28)
+
+[sub_resource type="BoxMesh" id="Mesh_Bench"]
+material = SubResource("Mat_Table")
+size = Vector3(3.6, 0.85, 1.2)
+
+[sub_resource type="BoxShape3D" id="Shape_Bench"]
+size = Vector3(3.6, 0.85, 1.2)
+
+[sub_resource type="BoxMesh" id="Mesh_ThrowStand"]
+material = SubResource("Mat_Table")
+size = Vector3(1.4, 0.85, 1.0)
+
+[sub_resource type="BoxShape3D" id="Shape_ThrowStand"]
+size = Vector3(1.4, 0.85, 1.0)
+
+[sub_resource type="BoxMesh" id="Mesh_ShelfPlank"]
+material = SubResource("Mat_Shelf")
+size = Vector3(1.1, 0.1, 2.8)
+
+[sub_resource type="BoxShape3D" id="Shape_ShelfPlank"]
+size = Vector3(1.1, 0.1, 2.8)
+
+[sub_resource type="BoxMesh" id="Mesh_ShelfPost"]
+material = SubResource("Mat_Shelf")
+size = Vector3(1.1, 2.1, 0.14)
+
+[sub_resource type="BoxShape3D" id="Shape_ShelfPost"]
+size = Vector3(1.1, 2.1, 0.14)
+
+[sub_resource type="BoxMesh" id="Mesh_SnagSide"]
+material = SubResource("Mat_SnagWall")
+size = Vector3(1.3, 2.3, 0.3)
+
+[sub_resource type="BoxShape3D" id="Shape_SnagSide"]
+size = Vector3(1.3, 2.3, 0.3)
+
+[sub_resource type="BoxMesh" id="Mesh_SnagBottom"]
+material = SubResource("Mat_SnagWall")
+size = Vector3(0.62, 1.0, 0.3)
+
+[sub_resource type="BoxShape3D" id="Shape_SnagBottom"]
+size = Vector3(0.62, 1.0, 0.3)
+
+[sub_resource type="BoxMesh" id="Mesh_SnagTop"]
+material = SubResource("Mat_SnagWall")
+size = Vector3(0.62, 0.68, 0.3)
+
+[sub_resource type="BoxShape3D" id="Shape_SnagTop"]
+size = Vector3(0.62, 0.68, 0.3)
+
+[sub_resource type="BoxMesh" id="Mesh_BinWallNS"]
+material = SubResource("Mat_BinRim")
+size = Vector3(2.2, 0.55, 0.16)
+
+[sub_resource type="BoxShape3D" id="Shape_BinWallNS"]
+size = Vector3(2.2, 0.55, 0.16)
+
+[sub_resource type="BoxMesh" id="Mesh_BinWallEW"]
+material = SubResource("Mat_BinRim")
+size = Vector3(0.16, 0.55, 1.88)
+
+[sub_resource type="BoxShape3D" id="Shape_BinWallEW"]
+size = Vector3(0.16, 0.55, 1.88)
+
+[sub_resource type="BoxMesh" id="Mesh_BinPad"]
+material = SubResource("Mat_BinTarget")
+size = Vector3(1.88, 0.04, 1.88)
+
+[sub_resource type="BoxMesh" id="Mesh_LightParcel"]
+material = SubResource("Mat_LightParcel")
+size = Vector3(0.34, 0.34, 0.34)
+
+[sub_resource type="BoxShape3D" id="Shape_LightParcel"]
+size = Vector3(0.34, 0.34, 0.34)
+
+[sub_resource type="PhysicsMaterial" id="PhysMat_Bouncy"]
+friction = 0.75
+bounce = 0.6
+
+[sub_resource type="SphereMesh" id="Mesh_Ball"]
+material = SubResource("Mat_Ball")
+radius = 0.21
+height = 0.42
+
+[sub_resource type="SphereShape3D" id="Shape_Ball"]
+radius = 0.21
+
+[sub_resource type="BoxMesh" id="Mesh_MedCrate"]
+material = SubResource("Mat_MedCrate")
+size = Vector3(0.54, 0.54, 0.54)
+
+[sub_resource type="BoxShape3D" id="Shape_MedCrate"]
+size = Vector3(0.54, 0.54, 0.54)
+
+[sub_resource type="CylinderMesh" id="Mesh_HeavyDrum"]
+material = SubResource("Mat_HeavyDrum")
+top_radius = 0.32
+bottom_radius = 0.32
+height = 0.86
+
+[sub_resource type="CylinderShape3D" id="Shape_HeavyDrum"]
+height = 0.86
+radius = 0.32
+
+[sub_resource type="BoxMesh" id="Mesh_TooHeavy"]
+material = SubResource("Mat_TooHeavy")
+size = Vector3(0.76, 0.76, 0.76)
+
+[sub_resource type="BoxShape3D" id="Shape_TooHeavy"]
+size = Vector3(0.76, 0.76, 0.76)
+
+[sub_resource type="BoxMesh" id="Mesh_Pin"]
+material = SubResource("Mat_Pin")
+size = Vector3(0.2, 0.72, 0.2)
+
+[sub_resource type="BoxShape3D" id="Shape_Pin"]
+size = Vector3(0.2, 0.72, 0.2)
+
+[node name="GymPhysicsGrab" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_gym")
+
+[node name="Lighting" type="Node3D" parent="."]
+
+[node name="SunLight" type="DirectionalLight3D" parent="Lighting"]
+transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 0, 12, 0)
+light_energy = 1.0
+shadow_enabled = true
+
+[node name="CenterOmniLight" type="OmniLight3D" parent="Lighting"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 5.2, 1.5)
+light_color = Color(1, 0.96, 0.9, 1)
+light_energy = 1.6
+omni_range = 22.0
+
+[node name="ShelfOmniLight" type="OmniLight3D" parent="Lighting"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.5, 4.2, -1)
+light_color = Color(0.92, 0.96, 1, 1)
+light_energy = 1.2
+omni_range = 14.0
+
+[node name="ThrowRangeOmniLight" type="OmniLight3D" parent="Lighting"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.8, 4.5, -5)
+light_color = Color(1, 0.97, 0.92, 1)
+light_energy = 1.4
+omni_range = 16.0
+
+[node name="Arena" type="Node3D" parent="."]
+
+[node name="Floor" type="StaticBody3D" parent="Arena"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.25, 0)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Arena/Floor"]
+mesh = SubResource("Mesh_Floor")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Arena/Floor"]
+shape = SubResource("Shape_Floor")
+
+[node name="NorthWall" type="StaticBody3D" parent="Arena"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, -14.25)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Arena/NorthWall"]
+mesh = SubResource("Mesh_WallNS")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Arena/NorthWall"]
+shape = SubResource("Shape_WallNS")
+
+[node name="SouthWall" type="StaticBody3D" parent="Arena"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 14.25)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Arena/SouthWall"]
+mesh = SubResource("Mesh_WallNS")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Arena/SouthWall"]
+shape = SubResource("Shape_WallNS")
+
+[node name="WestWall" type="StaticBody3D" parent="Arena"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14.25, 1.5, 0)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Arena/WestWall"]
+mesh = SubResource("Mesh_WallEW")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Arena/WestWall"]
+shape = SubResource("Shape_WallEW")
+
+[node name="EastWall" type="StaticBody3D" parent="Arena"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14.25, 1.5, 0)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Arena/EastWall"]
+mesh = SubResource("Mesh_WallEW")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Arena/EastWall"]
+shape = SubResource("Shape_WallEW")
+
+[node name="WeightStation" type="Node3D" parent="."]
+
+[node name="Workbench" type="StaticBody3D" parent="WeightStation"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.6, 0.425, 3.2)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="WeightStation/Workbench"]
+mesh = SubResource("Mesh_Bench")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WeightStation/Workbench"]
+shape = SubResource("Shape_Bench")
+
+[node name="WeightBenchLabel3D" type="Label3D" parent="WeightStation"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.5, 1.9, 3.2)
+text = "WEIGHT LINEUP: 1 kg -> 6.5 kg -> 16 kg -> 45 kg (MAX 25 kg)"
+font_size = 38
+outline_size = 10
+
+[node name="LightParcel_1kg" type="RigidBody3D" parent="WeightStation"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.85, 1.03, 3.2)
+mass = 1.0
+script = ExtResource("3_prop_script")
+prop_name = "Light Parcel (1 kg)"
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="WeightStation/LightParcel_1kg"]
+mesh = SubResource("Mesh_LightParcel")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WeightStation/LightParcel_1kg"]
+shape = SubResource("Shape_LightParcel")
+
+[node name="RubberBall_2kg" type="RigidBody3D" parent="WeightStation"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.75, 1.07, 3.2)
+mass = 2.0
+physics_material_override = SubResource("PhysMat_Bouncy")
+linear_damp = 0.15
+angular_damp = 0.5
+script = ExtResource("3_prop_script")
+prop_name = "Rubber Sphere (2 kg)"
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="WeightStation/RubberBall_2kg"]
+mesh = SubResource("Mesh_Ball")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WeightStation/RubberBall_2kg"]
+shape = SubResource("Shape_Ball")
+
+[node name="MediumCrate_6kg" type="RigidBody3D" parent="WeightStation"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.45, 1.13, 3.2)
+mass = 6.5
+script = ExtResource("3_prop_script")
+prop_name = "Medium Crate (6.5 kg)"
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="WeightStation/MediumCrate_6kg"]
+mesh = SubResource("Mesh_MedCrate")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WeightStation/MediumCrate_6kg"]
+shape = SubResource("Shape_MedCrate")
+
+[node name="HeavyDrum_16kg" type="RigidBody3D" parent="WeightStation"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.15, 0.44, 3.2)
+mass = 16.0
+script = ExtResource("3_prop_script")
+prop_name = "Heavy Drum (16 kg)"
+hold_distance_override = 1.65
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="WeightStation/HeavyDrum_16kg"]
+mesh = SubResource("Mesh_HeavyDrum")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WeightStation/HeavyDrum_16kg"]
+shape = SubResource("Shape_HeavyDrum")
+
+[node name="AnchoredBlock_45kg" type="RigidBody3D" parent="WeightStation"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.1, 0.39, 3.2)
+mass = 45.0
+script = ExtResource("3_prop_script")
+prop_name = "Iron Block (45 kg)"
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="WeightStation/AnchoredBlock_45kg"]
+mesh = SubResource("Mesh_TooHeavy")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WeightStation/AnchoredBlock_45kg"]
+shape = SubResource("Shape_TooHeavy")
+
+[node name="ShelvingStation" type="Node3D" parent="."]
+
+[node name="LowerShelf" type="StaticBody3D" parent="ShelvingStation"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8.5, 0.85, -1.5)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="ShelvingStation/LowerShelf"]
+mesh = SubResource("Mesh_ShelfPlank")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="ShelvingStation/LowerShelf"]
+shape = SubResource("Shape_ShelfPlank")
+
+[node name="UpperShelf" type="StaticBody3D" parent="ShelvingStation"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8.5, 1.62, -1.5)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="ShelvingStation/UpperShelf"]
+mesh = SubResource("Mesh_ShelfPlank")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="ShelvingStation/UpperShelf"]
+shape = SubResource("Shape_ShelfPlank")
+
+[node name="ShelfNorthPost" type="StaticBody3D" parent="ShelvingStation"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8.5, 1.05, -2.97)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="ShelvingStation/ShelfNorthPost"]
+mesh = SubResource("Mesh_ShelfPost")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="ShelvingStation/ShelfNorthPost"]
+shape = SubResource("Shape_ShelfPost")
+
+[node name="ShelfSouthPost" type="StaticBody3D" parent="ShelvingStation"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8.5, 1.05, -0.03)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="ShelvingStation/ShelfSouthPost"]
+mesh = SubResource("Mesh_ShelfPost")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="ShelvingStation/ShelfSouthPost"]
+shape = SubResource("Shape_ShelfPost")
+
+[node name="ShelfLabel3D" type="Label3D" parent="ShelvingStation"]
+transform = Transform3D(-4.37114e-08, 0, 1, 0, 1, 0, -1, 0, -4.37114e-08, -7.9, 2.35, -1.5)
+text = "STACKING & SHELF TEST"
+font_size = 38
+outline_size = 10
+
+[node name="StackCrate1" parent="ShelvingStation" instance=ExtResource("2_box_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.8, 0.23, -0.8)
+
+[node name="StackCrate2" parent="ShelvingStation" instance=ExtResource("2_box_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.8, 0.23, -1.5)
+
+[node name="StackCrate3" parent="ShelvingStation" instance=ExtResource("2_box_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.8, 0.7, -1.15)
+
+[node name="SnagWindowWall" type="Node3D" parent="."]
+
+[node name="WallLeft" type="StaticBody3D" parent="SnagWindowWall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.46, 1.15, -3.2)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="SnagWindowWall/WallLeft"]
+mesh = SubResource("Mesh_SnagSide")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="SnagWindowWall/WallLeft"]
+shape = SubResource("Shape_SnagSide")
+
+[node name="WallRight" type="StaticBody3D" parent="SnagWindowWall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.54, 1.15, -3.2)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="SnagWindowWall/WallRight"]
+mesh = SubResource("Mesh_SnagSide")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="SnagWindowWall/WallRight"]
+shape = SubResource("Shape_SnagSide")
+
+[node name="WindowSill" type="StaticBody3D" parent="SnagWindowWall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.5, 0.5, -3.2)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="SnagWindowWall/WindowSill"]
+mesh = SubResource("Mesh_SnagBottom")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="SnagWindowWall/WindowSill"]
+shape = SubResource("Shape_SnagBottom")
+
+[node name="WindowHeader" type="StaticBody3D" parent="SnagWindowWall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.5, 1.96, -3.2)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="SnagWindowWall/WindowHeader"]
+mesh = SubResource("Mesh_SnagTop")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="SnagWindowWall/WindowHeader"]
+shape = SubResource("Shape_SnagTop")
+
+[node name="SnagLabel3D" type="Label3D" parent="SnagWindowWall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.5, 2.55, -3.0)
+text = "PASS-THROUGH / SNAG BREAK WINDOW (0.62m)"
+font_size = 36
+outline_size = 10
+
+[node name="ThrowRange" type="Node3D" parent="."]
+
+[node name="AmmoStand" type="StaticBody3D" parent="ThrowRange"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.2, 0.425, 3.2)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="ThrowRange/AmmoStand"]
+mesh = SubResource("Mesh_ThrowStand")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="ThrowRange/AmmoStand"]
+shape = SubResource("Shape_ThrowStand")
+
+[node name="ThrowBlock1" type="RigidBody3D" parent="ThrowRange"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.9, 1.03, 3.2)
+mass = 1.2
+script = ExtResource("3_prop_script")
+prop_name = "Throw Cube (1.2 kg)"
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="ThrowRange/ThrowBlock1"]
+mesh = SubResource("Mesh_LightParcel")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="ThrowRange/ThrowBlock1"]
+shape = SubResource("Shape_LightParcel")
+
+[node name="ThrowBlock2" type="RigidBody3D" parent="ThrowRange"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.5, 1.03, 3.2)
+mass = 1.2
+script = ExtResource("3_prop_script")
+prop_name = "Throw Cube (1.2 kg)"
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="ThrowRange/ThrowBlock2"]
+mesh = SubResource("Mesh_LightParcel")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="ThrowRange/ThrowBlock2"]
+shape = SubResource("Shape_LightParcel")
+
+[node name="BinNorthRim" type="StaticBody3D" parent="ThrowRange"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.8, 0.275, -3.52)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="ThrowRange/BinNorthRim"]
+mesh = SubResource("Mesh_BinWallNS")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="ThrowRange/BinNorthRim"]
+shape = SubResource("Shape_BinWallNS")
+
+[node name="BinSouthRim" type="StaticBody3D" parent="ThrowRange"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.8, 0.275, -1.48)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="ThrowRange/BinSouthRim"]
+mesh = SubResource("Mesh_BinWallNS")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="ThrowRange/BinSouthRim"]
+shape = SubResource("Shape_BinWallNS")
+
+[node name="BinWestRim" type="StaticBody3D" parent="ThrowRange"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.78, 0.275, -2.5)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="ThrowRange/BinWestRim"]
+mesh = SubResource("Mesh_BinWallEW")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="ThrowRange/BinWestRim"]
+shape = SubResource("Shape_BinWallEW")
+
+[node name="BinEastRim" type="StaticBody3D" parent="ThrowRange"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.82, 0.275, -2.5)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="ThrowRange/BinEastRim"]
+mesh = SubResource("Mesh_BinWallEW")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="ThrowRange/BinEastRim"]
+shape = SubResource("Shape_BinWallEW")
+
+[node name="BinFloorTarget" type="MeshInstance3D" parent="ThrowRange"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.8, 0.02, -2.5)
+mesh = SubResource("Mesh_BinPad")
+
+[node name="PinPedestal" type="StaticBody3D" parent="ThrowRange"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.8, 0.425, -7.2)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="ThrowRange/PinPedestal"]
+mesh = SubResource("Mesh_ThrowStand")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="ThrowRange/PinPedestal"]
+shape = SubResource("Shape_ThrowStand")
+
+[node name="TargetPin1" type="RigidBody3D" parent="ThrowRange"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.4, 1.22, -7.2)
+mass = 0.9
+script = ExtResource("3_prop_script")
+prop_name = "Target Pin"
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="ThrowRange/TargetPin1"]
+mesh = SubResource("Mesh_Pin")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="ThrowRange/TargetPin1"]
+shape = SubResource("Shape_Pin")
+
+[node name="TargetPin2" type="RigidBody3D" parent="ThrowRange"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.8, 1.22, -7.2)
+mass = 0.9
+script = ExtResource("3_prop_script")
+prop_name = "Target Pin"
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="ThrowRange/TargetPin2"]
+mesh = SubResource("Mesh_Pin")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="ThrowRange/TargetPin2"]
+shape = SubResource("Shape_Pin")
+
+[node name="TargetPin3" type="RigidBody3D" parent="ThrowRange"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.2, 1.22, -7.2)
+mass = 0.9
+script = ExtResource("3_prop_script")
+prop_name = "Target Pin"
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="ThrowRange/TargetPin3"]
+mesh = SubResource("Mesh_Pin")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="ThrowRange/TargetPin3"]
+shape = SubResource("Shape_Pin")
+
+[node name="ThrowRangeLabel3D" type="Label3D" parent="ThrowRange"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.8, 2.05, -2.5)
+text = "G THROW RANGE: BIN & TARGET PINS"
+font_size = 38
+outline_size = 10
+
+[node name="PlayerController" parent="." instance=ExtResource("1_player")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, 0, 7.2)

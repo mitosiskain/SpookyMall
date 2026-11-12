@@ -1,0 +1,33 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/ghost_tactical_spot.gd" id="1_spot"]
+
+[sub_resource type="StandardMaterial3D" id="Mat_SpotGizmo"]
+albedo_color = Color(0.75, 0.42, 0.96, 1)
+emission_enabled = true
+emission = Color(0.58, 0.28, 0.85, 1)
+emission_energy_multiplier = 0.85
+roughness = 0.5
+
+[sub_resource type="CylinderMesh" id="Mesh_SpotDisc"]
+material = SubResource("Mat_SpotGizmo")
+top_radius = 0.32
+bottom_radius = 0.36
+height = 0.05
+
+[sub_resource type="PrismMesh" id="Mesh_ForwardArrow"]
+material = SubResource("Mat_SpotGizmo")
+size = Vector3(0.22, 0.28, 0.05)
+
+[node name="GhostTacticalSpot" type="Marker3D"]
+script = ExtResource("1_spot")
+
+[node name="EditorMarkerRoot" type="Node3D" parent="."]
+
+[node name="DiscMesh" type="MeshInstance3D" parent="EditorMarkerRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, 0)
+mesh = SubResource("Mesh_SpotDisc")
+
+[node name="ForwardArrowMesh" type="MeshInstance3D" parent="EditorMarkerRoot"]
+transform = Transform3D(1, 0, 0, 0, -4.37114e-08, 1, 0, -1, -4.37114e-08, 0, 0.06, -0.34)
+mesh = SubResource("Mesh_ForwardArrow")

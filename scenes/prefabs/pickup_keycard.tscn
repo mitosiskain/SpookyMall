@@ -1,0 +1,72 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://scripts/pickup_item.gd" id="1_pickup"]
+
+[sub_resource type="StandardMaterial3D" id="Mat_CardBody"]
+albedo_color = Color(0.92, 0.94, 0.97, 1)
+roughness = 0.35
+
+[sub_resource type="StandardMaterial3D" id="Mat_Stripe"]
+albedo_color = Color(0.18, 0.62, 0.98, 1)
+emission_enabled = true
+emission = Color(0.18, 0.62, 0.98, 1)
+emission_energy_multiplier = 0.85
+roughness = 0.3
+
+[sub_resource type="StandardMaterial3D" id="Mat_Chip"]
+albedo_color = Color(0.92, 0.78, 0.32, 1)
+metallic = 0.85
+roughness = 0.25
+
+[sub_resource type="StandardMaterial3D" id="Mat_Clip"]
+albedo_color = Color(0.16, 0.18, 0.22, 1)
+roughness = 0.55
+
+[sub_resource type="BoxMesh" id="Mesh_CardBody"]
+material = SubResource("Mat_CardBody")
+size = Vector3(0.095, 0.008, 0.062)
+
+[sub_resource type="BoxMesh" id="Mesh_Stripe"]
+material = SubResource("Mat_Stripe")
+size = Vector3(0.096, 0.0095, 0.015)
+
+[sub_resource type="BoxMesh" id="Mesh_Chip"]
+material = SubResource("Mat_Chip")
+size = Vector3(0.016, 0.01, 0.014)
+
+[sub_resource type="BoxMesh" id="Mesh_Clip"]
+material = SubResource("Mat_Clip")
+size = Vector3(0.012, 0.012, 0.028)
+
+[sub_resource type="BoxShape3D" id="Shape_CardHitbox"]
+size = Vector3(0.13, 0.026, 0.095)
+
+[node name="PickupKeycard" type="RigidBody3D"]
+mass = 0.25
+continuous_cd = true
+linear_damp = 0.2
+angular_damp = 0.6
+script = ExtResource("1_pickup")
+prop_name = "Security Keycard"
+hold_distance_override = 1.1
+key_id = "security_card"
+slot_accent_color = Color(0.26, 0.68, 0.98, 1)
+hand_rotation_degrees = Vector3(58, -22, 12)
+
+[node name="CardBodyMesh" type="MeshInstance3D" parent="."]
+mesh = SubResource("Mesh_CardBody")
+
+[node name="StripeMesh" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.016)
+mesh = SubResource("Mesh_Stripe")
+
+[node name="ChipMesh" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.024, 0, 0.01)
+mesh = SubResource("Mesh_Chip")
+
+[node name="BadgeClipMesh" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.046, 0, 0)
+mesh = SubResource("Mesh_Clip")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("Shape_CardHitbox")

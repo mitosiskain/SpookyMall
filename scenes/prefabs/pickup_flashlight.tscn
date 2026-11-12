@@ -1,0 +1,75 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scripts/flashlight_item.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://SourceAssets/Equipment/PolyHavenCC0/signal_flashlight/signal_flashlight.gltf" id="2_model"]
+[ext_resource type="PackedScene" path="res://scenes/prefabs/pickup_supply_pack.tscn" id="3_battery"]
+[ext_resource type="AudioStream" path="res://SourceAssets/EquipmentSounds/SW_Flashlight_Click_On.wav" id="4_click_on"]
+[ext_resource type="AudioStream" path="res://SourceAssets/EquipmentSounds/SW_Flashlight_Click_Off.wav" id="5_click_off"]
+
+[sub_resource type="StandardMaterial3D" id="Mat_LensGlow"]
+albedo_color = Color(0.22, 0.23, 0.25, 0.85)
+roughness = 0.2
+
+[sub_resource type="CylinderMesh" id="Mesh_LensGlow"]
+material = SubResource("Mat_LensGlow")
+top_radius = 0.015
+bottom_radius = 0.015
+height = 0.003
+
+[sub_resource type="BoxShape3D" id="Shape_Flashlight"]
+size = Vector3(0.074, 0.152, 0.048)
+
+[node name="PickupFlashlight" type="RigidBody3D"]
+mass = 0.65
+continuous_cd = true
+linear_damp = 0.2
+angular_damp = 0.55
+script = ExtResource("1_script")
+prop_name = "Signal Flashlight"
+hold_distance_override = 1.2
+slot_accent_color = Color(0.98, 0.84, 0.36, 1)
+hand_offset = Vector3(-0.02, 0.02, 0.04)
+hand_rotation_degrees = Vector3(2, 7, 0)
+battery_prefab = ExtResource("3_battery")
+
+[node name="VisualRoot" type="Node3D" parent="."]
+
+[node name="FlashlightModel" parent="VisualRoot" instance=ExtResource("2_model")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, -0.075, 0)
+
+[node name="LensGlowMesh" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, -0.0505, -0.0165)
+cast_shadow = 0
+mesh = SubResource("Mesh_LensGlow")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("Shape_Flashlight")
+
+[node name="BeamSpotLight" type="SpotLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0505, -0.026)
+visible = false
+light_color = Color(1, 0.94, 0.82, 1)
+light_energy = 5.2
+shadow_enabled = true
+spot_range = 24.0
+spot_attenuation = 1.15
+spot_angle = 36.0
+spot_angle_attenuation = 1.6
+
+[node name="LensFillLight" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0505, -0.05)
+visible = false
+light_color = Color(1, 0.94, 0.82, 1)
+light_energy = 0.24
+omni_range = 1.8
+omni_attenuation = 1.5
+
+[node name="ClickOnAudio" type="AudioStreamPlayer3D" parent="."]
+stream = ExtResource("4_click_on")
+volume_db = -3.0
+max_distance = 14.0
+
+[node name="ClickOffAudio" type="AudioStreamPlayer3D" parent="."]
+stream = ExtResource("5_click_off")
+volume_db = -3.0
+max_distance = 14.0

@@ -1,0 +1,90 @@
+[gd_scene load_steps=15 format=3]
+
+[ext_resource type="Script" path="res://scripts/photo_printer.gd" id="1_printer"]
+[ext_resource type="PackedScene" path="res://scenes/prefabs/pickup_printed_photo.tscn" id="2_photo_prefab"]
+[ext_resource type="AudioStream" path="res://SourceAssets/EquipmentSounds/SW_Camera_FlashShutter.wav" id="3_print_sfx"]
+
+[sub_resource type="StandardMaterial3D" id="Mat_Chassis"]
+albedo_color = Color(0.76, 0.74, 0.68, 1)
+roughness = 0.55
+
+[sub_resource type="BoxMesh" id="Mesh_Chassis"]
+material = SubResource("Mat_Chassis")
+size = Vector3(0.38, 0.16, 0.28)
+
+[sub_resource type="StandardMaterial3D" id="Mat_DarkTrim"]
+albedo_color = Color(0.16, 0.18, 0.21, 1)
+roughness = 0.4
+
+[sub_resource type="BoxMesh" id="Mesh_TopTrim"]
+material = SubResource("Mat_DarkTrim")
+size = Vector3(0.32, 0.022, 0.21)
+
+[sub_resource type="BoxMesh" id="Mesh_OutputSlot"]
+material = SubResource("Mat_DarkTrim")
+size = Vector3(0.2, 0.018, 0.012)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Tray"]
+albedo_color = Color(0.24, 0.26, 0.3, 1)
+roughness = 0.48
+
+[sub_resource type="BoxMesh" id="Mesh_OutputTray"]
+material = SubResource("Mat_Tray")
+size = Vector3(0.24, 0.014, 0.17)
+
+[sub_resource type="StandardMaterial3D" id="Mat_StatusLed"]
+albedo_color = Color(0.24, 0.92, 0.68, 1)
+emission_enabled = true
+emission = Color(0.24, 0.92, 0.68, 1)
+emission_energy_multiplier = 2.6
+
+[sub_resource type="BoxMesh" id="Mesh_StatusLed"]
+material = SubResource("Mat_StatusLed")
+size = Vector3(0.026, 0.01, 0.008)
+
+[sub_resource type="BoxShape3D" id="Shape_Chassis"]
+size = Vector3(0.38, 0.16, 0.28)
+
+[sub_resource type="BoxShape3D" id="Shape_Tray"]
+size = Vector3(0.24, 0.014, 0.17)
+
+[node name="PhotoPrinter" type="StaticBody3D"]
+script = ExtResource("1_printer")
+printed_photo_prefab = ExtResource("2_photo_prefab")
+
+[node name="ChassisMesh" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.08, 0)
+mesh = SubResource("Mesh_Chassis")
+
+[node name="TopTrimMesh" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.166, -0.01)
+mesh = SubResource("Mesh_TopTrim")
+
+[node name="OutputSlotMesh" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.042, 0.141)
+mesh = SubResource("Mesh_OutputSlot")
+
+[node name="OutputTrayMesh" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.008, 0.22)
+mesh = SubResource("Mesh_OutputTray")
+
+[node name="StatusLedMesh" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.135, 0.128, 0.141)
+cast_shadow = 0
+mesh = SubResource("Mesh_StatusLed")
+
+[node name="PrintSpawnMarker" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.036, 0.225)
+
+[node name="ChassisCollision" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.08, 0)
+shape = SubResource("Shape_Chassis")
+
+[node name="TrayCollision" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.008, 0.22)
+shape = SubResource("Shape_Tray")
+
+[node name="PrintAudio" type="AudioStreamPlayer3D" parent="."]
+stream = ExtResource("3_print_sfx")
+volume_db = -4.0
+max_distance = 12.0

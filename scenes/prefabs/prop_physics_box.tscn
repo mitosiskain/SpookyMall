@@ -1,0 +1,25 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/grabbable_prop.gd" id="1_prop"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_box"]
+albedo_color = Color(0.78, 0.56, 0.28, 1)
+roughness = 0.72
+
+[sub_resource type="BoxMesh" id="BoxMesh_prop"]
+material = SubResource("StandardMaterial3D_box")
+size = Vector3(0.45, 0.45, 0.45)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_prop"]
+size = Vector3(0.45, 0.45, 0.45)
+
+[node name="PropPhysicsBox" type="RigidBody3D"]
+mass = 2.5
+script = ExtResource("1_prop")
+prop_name = "Crate"
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="."]
+mesh = SubResource("BoxMesh_prop")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("BoxShape3D_prop")

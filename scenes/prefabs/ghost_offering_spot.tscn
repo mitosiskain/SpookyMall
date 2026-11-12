@@ -1,0 +1,59 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scripts/ghost_offering_spot.gd" id="1_offer"]
+[ext_resource type="AudioStream" path="res://SourceAssets/GhostSounds/SW_Ghost_InvisibleBreath.wav" id="2_sigh"]
+[ext_resource type="AudioStream" path="res://SourceAssets/EquipmentSounds/SW_Thermal_Beep.wav" id="3_chime"]
+
+[sub_resource type="StandardMaterial3D" id="Mat_OfferPad"]
+albedo_color = Color(0.22, 0.28, 0.36, 1)
+emission_enabled = true
+emission = Color(0.2, 0.45, 0.62, 1)
+emission_energy_multiplier = 0.35
+roughness = 0.55
+
+[sub_resource type="BoxMesh" id="Mesh_OfferPad"]
+material = SubResource("Mat_OfferPad")
+size = Vector3(0.42, 0.014, 0.34)
+
+[sub_resource type="BoxShape3D" id="Shape_OfferZone"]
+size = Vector3(0.95, 0.38, 0.65)
+
+[node name="GhostOfferingSpot" type="Area3D"]
+script = ExtResource("1_offer")
+
+[node name="OfferingPadMesh" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.007, 0)
+mesh = SubResource("Mesh_OfferPad")
+
+[node name="TriggerCollision" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.18, 0)
+shape = SubResource("Shape_OfferZone")
+
+[node name="OfferRestMarker" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.022, 0)
+
+[node name="AscensionLight" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, -0.85)
+visible = false
+light_color = Color(0.62, 0.94, 1, 1)
+light_energy = 6.5
+shadow_enabled = true
+omni_range = 9.0
+omni_attenuation = 1.2
+
+[node name="StatusLabel3D" type="Label3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.42, 0.22)
+text = "GHOST OFFERING TRAY
+Place a Clear \"Paradise Beach\" Photo Here"
+font_size = 16
+outline_size = 6
+
+[node name="GhostSighAudio" type="AudioStreamPlayer3D" parent="."]
+stream = ExtResource("2_sigh")
+volume_db = -3.0
+max_distance = 14.0
+
+[node name="ChimeAudio" type="AudioStreamPlayer3D" parent="."]
+stream = ExtResource("3_chime")
+volume_db = -5.0
+max_distance = 14.0

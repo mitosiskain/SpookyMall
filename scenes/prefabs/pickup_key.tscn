@@ -1,0 +1,72 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://scripts/pickup_item.gd" id="1_pickup"]
+
+[sub_resource type="StandardMaterial3D" id="Mat_Brass"]
+albedo_color = Color(0.88, 0.72, 0.28, 1)
+metallic = 0.88
+roughness = 0.26
+
+[sub_resource type="StandardMaterial3D" id="Mat_Tag"]
+albedo_color = Color(0.92, 0.56, 0.16, 1)
+roughness = 0.45
+
+[sub_resource type="BoxMesh" id="Mesh_Tag"]
+material = SubResource("Mat_Tag")
+size = Vector3(0.036, 0.01, 0.048)
+
+[sub_resource type="CylinderMesh" id="Mesh_Bow"]
+material = SubResource("Mat_Brass")
+top_radius = 0.02
+bottom_radius = 0.02
+height = 0.008
+
+[sub_resource type="BoxMesh" id="Mesh_Shaft"]
+material = SubResource("Mat_Brass")
+size = Vector3(0.009, 0.008, 0.075)
+
+[sub_resource type="BoxMesh" id="Mesh_ToothLong"]
+material = SubResource("Mat_Brass")
+size = Vector3(0.013, 0.007, 0.01)
+
+[sub_resource type="BoxMesh" id="Mesh_ToothShort"]
+material = SubResource("Mat_Brass")
+size = Vector3(0.009, 0.007, 0.008)
+
+[sub_resource type="BoxShape3D" id="Shape_KeyHitbox"]
+size = Vector3(0.09, 0.028, 0.16)
+
+[node name="PickupKey" type="RigidBody3D"]
+mass = 0.3
+continuous_cd = true
+linear_damp = 0.2
+angular_damp = 0.6
+script = ExtResource("1_pickup")
+prop_name = "Brass Supply Key"
+hold_distance_override = 1.1
+key_id = "storage_key"
+slot_accent_color = Color(0.96, 0.76, 0.24, 1)
+hand_rotation_degrees = Vector3(18, -26, -8)
+
+[node name="KeyTagMesh" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.056)
+mesh = SubResource("Mesh_Tag")
+
+[node name="KeyBowMesh" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.02)
+mesh = SubResource("Mesh_Bow")
+
+[node name="KeyShaftMesh" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.03)
+mesh = SubResource("Mesh_Shaft")
+
+[node name="KeyTooth1" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.009, 0, -0.055)
+mesh = SubResource("Mesh_ToothLong")
+
+[node name="KeyTooth2" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.007, 0, -0.038)
+mesh = SubResource("Mesh_ToothShort")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("Shape_KeyHitbox")

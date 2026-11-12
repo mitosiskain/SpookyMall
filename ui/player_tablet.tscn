@@ -1,0 +1,214 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/player_tablet.gd" id="1_tablet"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bezel"]
+bg_color = Color(0.09, 0.11, 0.14, 0.97)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.34, 0.4, 0.48, 0.95)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_photo_frame"]
+bg_color = Color(0.04, 0.05, 0.07, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.24, 0.28, 0.35, 0.9)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_notes"]
+bg_color = Color(0.06, 0.07, 0.1, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.24, 0.28, 0.35, 0.9)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+content_margin_left = 10.0
+content_margin_top = 10.0
+content_margin_right = 10.0
+content_margin_bottom = 10.0
+
+[node name="PlayerTablet" type="CanvasLayer"]
+layer = 10
+script = ExtResource("1_tablet")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.02, 0.03, 0.05, 0.56)
+
+[node name="TabletBezel" type="PanelContainer" parent="."]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -470.0
+offset_top = -290.0
+offset_right = 470.0
+offset_bottom = 290.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_bezel")
+
+[node name="Margin" type="MarginContainer" parent="TabletBezel"]
+layout_mode = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 16
+
+[node name="RootVBox" type="VBoxContainer" parent="TabletBezel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="HeaderRow" type="HBoxContainer" parent="TabletBezel/Margin/RootVBox"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="DeviceTitleLabel" type="Label" parent="TabletBezel/Margin/RootVBox/HeaderRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.88, 0.93, 1, 1)
+theme_override_font_sizes/font_size = 16
+text = "FIELD TABLET  //  PHOTOS & NOTES"
+
+[node name="PrinterStatusLabel" type="Label" parent="TabletBezel/Margin/RootVBox/HeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 14
+text = "Printer: Out of Range"
+horizontal_alignment = 2
+
+[node name="CloseButton" type="Button" parent="TabletBezel/Margin/RootVBox/HeaderRow"]
+custom_minimum_size = Vector2(124, 30)
+layout_mode = 2
+text = "[Tab] Put Away"
+
+[node name="HeaderRule" type="ColorRect" parent="TabletBezel/Margin/RootVBox"]
+custom_minimum_size = Vector2(0, 1)
+layout_mode = 2
+color = Color(0.25, 0.3, 0.38, 0.85)
+
+[node name="ContentRow" type="HBoxContainer" parent="TabletBezel/Margin/RootVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 18
+
+[node name="PhotosColumn" type="VBoxContainer" parent="TabletBezel/Margin/RootVBox/ContentRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.35
+theme_override_constants/separation = 8
+
+[node name="GalleryHeaderRow" type="HBoxContainer" parent="TabletBezel/Margin/RootVBox/ContentRow/PhotosColumn"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="GalleryTitleLabel" type="Label" parent="TabletBezel/Margin/RootVBox/ContentRow/PhotosColumn/GalleryHeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.75, 0.82, 0.92, 1)
+theme_override_font_sizes/font_size = 14
+text = "CAPTURED PHOTOS (0/24)"
+
+[node name="PrevButton" type="Button" parent="TabletBezel/Margin/RootVBox/ContentRow/PhotosColumn/GalleryHeaderRow"]
+custom_minimum_size = Vector2(64, 28)
+layout_mode = 2
+text = "< Prev"
+
+[node name="PhotoCounterLabel" type="Label" parent="TabletBezel/Margin/RootVBox/ContentRow/PhotosColumn/GalleryHeaderRow"]
+custom_minimum_size = Vector2(54, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "0 / 0"
+horizontal_alignment = 1
+
+[node name="NextButton" type="Button" parent="TabletBezel/Margin/RootVBox/ContentRow/PhotosColumn/GalleryHeaderRow"]
+custom_minimum_size = Vector2(64, 28)
+layout_mode = 2
+text = "Next >"
+
+[node name="DeleteButton" type="Button" parent="TabletBezel/Margin/RootVBox/ContentRow/PhotosColumn/GalleryHeaderRow"]
+custom_minimum_size = Vector2(64, 28)
+layout_mode = 2
+text = "Delete"
+
+[node name="PhotoScreenFrame" type="PanelContainer" parent="TabletBezel/Margin/RootVBox/ContentRow/PhotosColumn"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_styles/panel = SubResource("StyleBoxFlat_photo_frame")
+
+[node name="PhotoTextureRect" type="TextureRect" parent="TabletBezel/Margin/RootVBox/ContentRow/PhotosColumn/PhotoScreenFrame"]
+visible = false
+layout_mode = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="EmptyGalleryLabel" type="Label" parent="TabletBezel/Margin/RootVBox/ContentRow/PhotosColumn/PhotoScreenFrame"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.55, 0.6, 0.68, 0.9)
+theme_override_font_sizes/font_size = 14
+text = "No Photos Stored Yet
+
+Equip Digital Camera -> [F] Flash ON/OFF -> Hold [RMB] + [LMB] to Snap"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="PhotoQualityLabel" type="Label" parent="TabletBezel/Margin/RootVBox/ContentRow/PhotosColumn"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.65, 0.72, 0.82, 0.92)
+theme_override_font_sizes/font_size = 13
+text = "Subject: —   •   Exposure: —"
+
+[node name="CaptionEdit" type="LineEdit" parent="TabletBezel/Margin/RootVBox/ContentRow/PhotosColumn"]
+layout_mode = 2
+placeholder_text = "Photo label (e.g. Sunset Beach, Lost Clerk)..."
+editable = false
+
+[node name="PrintRow" type="HBoxContainer" parent="TabletBezel/Margin/RootVBox/ContentRow/PhotosColumn"]
+layout_mode = 2
+
+[node name="PrintButton" type="Button" parent="TabletBezel/Margin/RootVBox/ContentRow/PhotosColumn/PrintRow"]
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+size_flags_horizontal = 3
+disabled = true
+text = "Move Near a Photo Printer to Print"
+
+[node name="NotesColumn" type="VBoxContainer" parent="TabletBezel/Margin/RootVBox/ContentRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="NotesTitleLabel" type="Label" parent="TabletBezel/Margin/RootVBox/ContentRow/NotesColumn"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.75, 0.82, 0.92, 1)
+theme_override_font_sizes/font_size = 14
+text = "INVESTIGATOR NOTES"
+
+[node name="NotesEdit" type="TextEdit" parent="TabletBezel/Margin/RootVBox/ContentRow/NotesColumn"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_colors/font_color = Color(0.92, 0.95, 0.99, 1)
+theme_override_font_sizes/font_size = 14
+theme_override_styles/normal = SubResource("StyleBoxFlat_notes")
+theme_override_styles/focus = SubResource("StyleBoxFlat_notes")
+placeholder_text = "Jot down clues, ghost fixations, store numbers, or surrender ideas here..."
+wrap_mode = 1

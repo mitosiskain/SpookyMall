@@ -1,0 +1,141 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/damage_smear_overlay.gd" id="1_smear"]
+
+[sub_resource type="Gradient" id="Gradient_periphery"]
+offsets = PackedFloat32Array(0, 0.56, 0.84, 1)
+colors = PackedColorArray(0.42, 0, 0, 0, 0.42, 0, 0, 0, 0.54, 0.015, 0.02, 0.28, 0.68, 0.02, 0.03, 0.58)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_periphery"]
+gradient = SubResource("Gradient_periphery")
+width = 256
+height = 256
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 1)
+
+[sub_resource type="Gradient" id="Gradient_smear_blotch"]
+offsets = PackedFloat32Array(0, 0.36, 0.72, 1)
+colors = PackedColorArray(0.72, 0.025, 0.035, 0.92, 0.52, 0.012, 0.02, 0.6, 0.34, 0.008, 0.01, 0.22, 0.2, 0, 0, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_blotch"]
+gradient = SubResource("Gradient_smear_blotch")
+width = 256
+height = 128
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 0.5)
+
+[node name="DamageSmearOverlay" type="CanvasLayer"]
+layer = 4
+script = ExtResource("1_smear")
+
+[node name="SmearRoot" type="Control" parent="."]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="PeripheryWash" type="TextureRect" parent="SmearRoot"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = SubResource("GradientTexture2D_periphery")
+expand_mode = 1
+
+[node name="TopLeftSmear" type="TextureRect" parent="SmearRoot"]
+layout_mode = 1
+offset_left = -85.0
+offset_top = -50.0
+offset_right = 560.0
+offset_bottom = 250.0
+rotation = -0.32
+mouse_filter = 2
+texture = SubResource("GradientTexture2D_blotch")
+expand_mode = 1
+
+[node name="TopRightSmear" type="TextureRect" parent="SmearRoot"]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -520.0
+offset_top = -35.0
+offset_right = 110.0
+offset_bottom = 255.0
+grow_horizontal = 0
+rotation = 0.27
+mouse_filter = 2
+texture = SubResource("GradientTexture2D_blotch")
+expand_mode = 1
+
+[node name="BottomLeftSmear" type="TextureRect" parent="SmearRoot"]
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = -75.0
+offset_top = -265.0
+offset_right = 580.0
+offset_bottom = 60.0
+grow_vertical = 0
+rotation = 0.23
+mouse_filter = 2
+texture = SubResource("GradientTexture2D_blotch")
+expand_mode = 1
+
+[node name="BottomRightSmear" type="TextureRect" parent="SmearRoot"]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -550.0
+offset_top = -245.0
+offset_right = 95.0
+offset_bottom = 75.0
+grow_horizontal = 0
+grow_vertical = 0
+rotation = -0.28
+mouse_filter = 2
+texture = SubResource("GradientTexture2D_blotch")
+expand_mode = 1
+
+[node name="LeftSideStreak" type="TextureRect" parent="SmearRoot"]
+layout_mode = 1
+anchors_preset = 4
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_left = -125.0
+offset_top = -210.0
+offset_right = 240.0
+offset_bottom = 210.0
+grow_vertical = 2
+mouse_filter = 2
+texture = SubResource("GradientTexture2D_blotch")
+expand_mode = 1
+
+[node name="RightSideStreak" type="TextureRect" parent="SmearRoot"]
+layout_mode = 1
+anchors_preset = 6
+anchor_left = 1.0
+anchor_top = 0.5
+anchor_right = 1.0
+anchor_bottom = 0.5
+offset_left = -240.0
+offset_top = -210.0
+offset_right = 125.0
+offset_bottom = 210.0
+grow_horizontal = 0
+grow_vertical = 2
+mouse_filter = 2
+texture = SubResource("GradientTexture2D_blotch")
+expand_mode = 1

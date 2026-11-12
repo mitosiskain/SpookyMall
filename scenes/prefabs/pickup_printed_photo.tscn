@@ -1,0 +1,60 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scripts/printed_photo_item.gd" id="1_photo"]
+
+[sub_resource type="StandardMaterial3D" id="Mat_PaperBorder"]
+albedo_color = Color(0.96, 0.95, 0.92, 1)
+roughness = 0.42
+
+[sub_resource type="BoxMesh" id="Mesh_PaperBorder"]
+material = SubResource("Mat_PaperBorder")
+size = Vector3(0.16, 0.004, 0.132)
+
+[sub_resource type="StandardMaterial3D" id="Mat_GlossyPhoto"]
+albedo_color = Color(0.95, 0.93, 0.87, 1)
+roughness = 0.2
+
+[sub_resource type="QuadMesh" id="Mesh_PhotoImage"]
+material = SubResource("Mat_GlossyPhoto")
+size = Vector2(0.142, 0.1065)
+
+[sub_resource type="StandardMaterial3D" id="Mat_DevelopVeil"]
+transparency = 1
+albedo_color = Color(0.95, 0.93, 0.87, 0)
+roughness = 0.35
+
+[sub_resource type="QuadMesh" id="Mesh_DevelopVeil"]
+material = SubResource("Mat_DevelopVeil")
+size = Vector2(0.142, 0.1065)
+
+[sub_resource type="BoxShape3D" id="Shape_PhotoCard"]
+size = Vector3(0.165, 0.016, 0.136)
+
+[node name="PickupPrintedPhoto" type="RigidBody3D"]
+mass = 0.08
+continuous_cd = true
+linear_damp = 0.35
+angular_damp = 0.85
+script = ExtResource("1_photo")
+prop_name = "Printed Photo"
+hold_distance_override = 0.82
+slot_accent_color = Color(0.9, 0.94, 1, 1)
+hand_offset = Vector3(-0.06, 0.04, 0.02)
+hand_rotation_degrees = Vector3(68, 12, -4)
+
+[node name="PaperBorderMesh" type="MeshInstance3D" parent="."]
+mesh = SubResource("Mesh_PaperBorder")
+
+[node name="PhotoImageMesh" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.0024, -0.005)
+cast_shadow = 0
+mesh = SubResource("Mesh_PhotoImage")
+
+[node name="DevelopVeilMesh" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.0028, -0.005)
+visible = false
+cast_shadow = 0
+mesh = SubResource("Mesh_DevelopVeil")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("Shape_PhotoCard")

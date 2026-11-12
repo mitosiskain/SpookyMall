@@ -1,0 +1,54 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scripts/key_lock_reader.gd" id="1_reader"]
+
+[sub_resource type="StandardMaterial3D" id="Mat_Housing"]
+albedo_color = Color(0.18, 0.2, 0.24, 1)
+metallic = 0.45
+roughness = 0.52
+
+[sub_resource type="StandardMaterial3D" id="Mat_Slot"]
+albedo_color = Color(0.07, 0.08, 0.1, 1)
+roughness = 0.7
+
+[sub_resource type="StandardMaterial3D" id="Mat_LED"]
+albedo_color = Color(0.95, 0.22, 0.18, 1)
+emission_enabled = true
+emission = Color(0.95, 0.22, 0.18, 1)
+emission_energy_multiplier = 2.2
+
+[sub_resource type="BoxMesh" id="Mesh_Housing"]
+material = SubResource("Mat_Housing")
+size = Vector3(0.16, 0.24, 0.04)
+
+[sub_resource type="BoxMesh" id="Mesh_Slot"]
+material = SubResource("Mat_Slot")
+size = Vector3(0.036, 0.11, 0.012)
+
+[sub_resource type="BoxMesh" id="Mesh_LED"]
+material = SubResource("Mat_LED")
+size = Vector3(0.095, 0.024, 0.014)
+
+[sub_resource type="BoxShape3D" id="Shape_ContactZone"]
+size = Vector3(0.75, 0.85, 0.8)
+
+[node name="KeyLockReader" type="Area3D"]
+collision_layer = 8
+collision_mask = 9
+script = ExtResource("1_reader")
+
+[node name="HousingMesh" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.02)
+mesh = SubResource("Mesh_Housing")
+
+[node name="SlotGrooveMesh" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.022, 0.042)
+mesh = SubResource("Mesh_Slot")
+
+[node name="StatusLED" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.078, 0.042)
+mesh = SubResource("Mesh_LED")
+
+[node name="ContactZone" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.42)
+shape = SubResource("Shape_ContactZone")

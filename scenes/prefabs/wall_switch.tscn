@@ -1,0 +1,54 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scripts/wall_switch.gd" id="1_switch"]
+
+[sub_resource type="StandardMaterial3D" id="Mat_Plate"]
+albedo_color = Color(0.82, 0.83, 0.85, 1)
+roughness = 0.55
+
+[sub_resource type="StandardMaterial3D" id="Mat_Rocker"]
+albedo_color = Color(0.94, 0.94, 0.92, 1)
+roughness = 0.42
+
+[sub_resource type="StandardMaterial3D" id="Mat_LED"]
+albedo_color = Color(0.95, 0.32, 0.2, 1)
+emission_enabled = true
+emission = Color(0.95, 0.32, 0.2, 1)
+emission_energy_multiplier = 2.2
+
+[sub_resource type="BoxMesh" id="Mesh_Plate"]
+material = SubResource("Mat_Plate")
+size = Vector3(0.14, 0.22, 0.03)
+
+[sub_resource type="BoxMesh" id="Mesh_Rocker"]
+material = SubResource("Mat_Rocker")
+size = Vector3(0.05, 0.09, 0.035)
+
+[sub_resource type="BoxMesh" id="Mesh_LED"]
+material = SubResource("Mat_LED")
+size = Vector3(0.035, 0.018, 0.015)
+
+[sub_resource type="BoxShape3D" id="Shape_Hitbox"]
+size = Vector3(0.2, 0.28, 0.08)
+
+[node name="WallSwitch" type="StaticBody3D"]
+script = ExtResource("1_switch")
+
+[node name="PlateMesh" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.015)
+mesh = SubResource("Mesh_Plate")
+
+[node name="RockerPivot" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.927184, -0.374607, 0, 0.374607, 0.927184, 0, -0.01, 0.025)
+
+[node name="RockerMesh" type="MeshInstance3D" parent="RockerPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.01)
+mesh = SubResource("Mesh_Rocker")
+
+[node name="IndicatorLED" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.075, 0.028)
+mesh = SubResource("Mesh_LED")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.025)
+shape = SubResource("Shape_Hitbox")

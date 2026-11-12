@@ -1,0 +1,102 @@
+[gd_scene load_steps=13 format=3]
+
+[ext_resource type="Script" path="res://scripts/player_controller.gd" id="1_player"]
+[ext_resource type="Script" path="res://scripts/physics_grabber.gd" id="2_grabber"]
+[ext_resource type="PackedScene" path="res://ui/interaction_reticle.tscn" id="3_reticle"]
+[ext_resource type="Script" path="res://scripts/player_inventory.gd" id="4_inventory"]
+[ext_resource type="PackedScene" path="res://ui/inventory_hud.tscn" id="5_inv_hud"]
+[ext_resource type="PackedScene" path="res://ui/player_tablet.tscn" id="6_tablet"]
+[ext_resource type="PackedScene" path="res://ui/damage_smear_overlay.tscn" id="7_smear"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
+resource_local_to_scene = true
+radius = 0.35
+height = 1.8
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_editor_body"]
+albedo_color = Color(0.24, 0.72, 0.85, 1)
+roughness = 0.6
+
+[sub_resource type="CapsuleMesh" id="CapsuleMesh_editor_body"]
+material = SubResource("StandardMaterial3D_editor_body")
+radius = 0.35
+height = 1.8
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_ceiling"]
+radius = 0.32
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_hand_contact"]
+radius = 0.22
+
+[node name="PlayerController" type="CharacterBody3D"]
+floor_max_angle = 0.872665
+floor_snap_length = 0.25
+script = ExtResource("1_player")
+
+[node name="BodyCollision" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+shape = SubResource("CapsuleShape3D_body")
+
+[node name="EditorBodyMesh" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+mesh = SubResource("CapsuleMesh_editor_body")
+
+[node name="CeilingCheck" type="ShapeCast3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.73, 0)
+shape = SubResource("SphereShape3D_ceiling")
+target_position = Vector3(0, 0.75, 0)
+
+[node name="HeadPivot" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.65, 0)
+
+[node name="Camera3D" type="Camera3D" parent="HeadPivot"]
+current = true
+fov = 75.0
+
+[node name="PhysicsGrabber" type="Node3D" parent="HeadPivot/Camera3D" node_paths=PackedStringArray("player_body", "reticle")]
+script = ExtResource("2_grabber")
+player_body = NodePath("../../..")
+reticle = NodePath("../../../InteractionReticle")
+
+[node name="GrabRay" type="RayCast3D" parent="HeadPivot/Camera3D/PhysicsGrabber"]
+target_position = Vector3(0, 0, -2.8)
+
+[node name="HoldAnchor" type="Marker3D" parent="HeadPivot/Camera3D/PhysicsGrabber"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.08, -1.55)
+
+[node name="PlayerInventory" type="Node3D" parent="HeadPivot/Camera3D" node_paths=PackedStringArray("player_body", "physics_grabber", "inventory_hud", "player_tablet")]
+script = ExtResource("4_inventory")
+player_body = NodePath("../../..")
+physics_grabber = NodePath("../PhysicsGrabber")
+inventory_hud = NodePath("../../../InventoryHUD")
+player_tablet = NodePath("../../../PlayerTablet")
+
+[node name="ReachRay" type="RayCast3D" parent="HeadPivot/Camera3D/PlayerInventory"]
+target_position = Vector3(0, 0, -1.25)
+
+[node name="HandItemPivot" type="Node3D" parent="HeadPivot/Camera3D/PlayerInventory"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.28, -0.23, -0.48)
+
+[node name="HandContactArea" type="Area3D" parent="HeadPivot/Camera3D/PlayerInventory/HandItemPivot"]
+collision_layer = 8
+collision_mask = 8
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="HeadPivot/Camera3D/PlayerInventory/HandItemPivot/HandContactArea"]
+shape = SubResource("SphereShape3D_hand_contact")
+
+[node name="StowedItems" type="Node3D" parent="HeadPivot/Camera3D/PlayerInventory"]
+visible = false
+
+[node name="ShoulderMount" type="Marker3D" parent="HeadPivot/Camera3D/PlayerInventory"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.22, -0.24, -0.12)
+
+[node name="DamageSmearOverlay" parent="." instance=ExtResource("7_smear")]
+
+[node name="InteractionReticle" parent="." instance=ExtResource("3_reticle")]
+
+[node name="InventoryHUD" parent="." instance=ExtResource("5_inv_hud")]
+
+[node name="PlayerTablet" parent="." node_paths=PackedStringArray("player_body", "player_inventory") instance=ExtResource("6_tablet")]
+visible = false
+player_body = NodePath("..")
+player_inventory = NodePath("../HeadPivot/Camera3D/PlayerInventory")

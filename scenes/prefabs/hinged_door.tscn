@@ -1,0 +1,127 @@
+[gd_scene load_steps=16 format=3]
+
+[ext_resource type="Script" path="res://scripts/hinged_door.gd" id="1_door"]
+
+[sub_resource type="StandardMaterial3D" id="Mat_Frame"]
+albedo_color = Color(0.24, 0.26, 0.3, 1)
+metallic = 0.25
+roughness = 0.68
+
+[sub_resource type="StandardMaterial3D" id="Mat_DoorLeaf"]
+albedo_color = Color(0.52, 0.37, 0.24, 1)
+roughness = 0.72
+
+[sub_resource type="StandardMaterial3D" id="Mat_Handle"]
+albedo_color = Color(0.78, 0.76, 0.7, 1)
+metallic = 0.85
+roughness = 0.28
+
+[sub_resource type="StandardMaterial3D" id="Mat_Indicator"]
+albedo_color = Color(0.22, 0.88, 0.45, 1)
+emission_enabled = true
+emission = Color(0.22, 0.88, 0.45, 1)
+emission_energy_multiplier = 2.0
+
+[sub_resource type="BoxMesh" id="Mesh_Jamb"]
+material = SubResource("Mat_Frame")
+size = Vector3(0.1, 2.35, 0.24)
+
+[sub_resource type="BoxShape3D" id="Shape_Jamb"]
+size = Vector3(0.1, 2.35, 0.24)
+
+[sub_resource type="BoxMesh" id="Mesh_Header"]
+material = SubResource("Mat_Frame")
+size = Vector3(1.1, 0.15, 0.24)
+
+[sub_resource type="BoxShape3D" id="Shape_Header"]
+size = Vector3(1.1, 0.15, 0.24)
+
+[sub_resource type="BoxMesh" id="Mesh_Leaf"]
+material = SubResource("Mat_DoorLeaf")
+size = Vector3(1.04, 2.14, 0.06)
+
+[sub_resource type="BoxShape3D" id="Shape_Leaf"]
+size = Vector3(1.04, 2.14, 0.06)
+
+[sub_resource type="BoxMesh" id="Mesh_HandleStem"]
+material = SubResource("Mat_Handle")
+size = Vector3(0.04, 0.04, 0.14)
+
+[sub_resource type="BoxMesh" id="Mesh_HandleLever"]
+material = SubResource("Mat_Handle")
+size = Vector3(0.13, 0.028, 0.025)
+
+[sub_resource type="BoxMesh" id="Mesh_LockLight"]
+material = SubResource("Mat_Indicator")
+size = Vector3(0.045, 0.045, 0.085)
+
+[node name="HingedDoor" type="Node3D"]
+script = ExtResource("1_door")
+
+[node name="DoorFrame" type="StaticBody3D" parent="."]
+
+[node name="LeftJambMesh" type="MeshInstance3D" parent="DoorFrame"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.6, 1.175, 0)
+mesh = SubResource("Mesh_Jamb")
+
+[node name="LeftJambCollision" type="CollisionShape3D" parent="DoorFrame"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.6, 1.175, 0)
+shape = SubResource("Shape_Jamb")
+
+[node name="RightJambMesh" type="MeshInstance3D" parent="DoorFrame"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.6, 1.175, 0)
+mesh = SubResource("Mesh_Jamb")
+
+[node name="RightJambCollision" type="CollisionShape3D" parent="DoorFrame"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.6, 1.175, 0)
+shape = SubResource("Shape_Jamb")
+
+[node name="HeaderMesh" type="MeshInstance3D" parent="DoorFrame"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.275, 0)
+mesh = SubResource("Mesh_Header")
+
+[node name="HeaderCollision" type="CollisionShape3D" parent="DoorFrame"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.275, 0)
+shape = SubResource("Shape_Header")
+
+[node name="DoorLeaf" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.53, 1.1, 0)
+mass = 12.0
+center_of_mass_mode = 1
+gravity_scale = 0.0
+continuous_cd = true
+angular_damp = 4.5
+
+[node name="LeafMesh" type="MeshInstance3D" parent="DoorLeaf"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.52, 0, 0)
+mesh = SubResource("Mesh_Leaf")
+
+[node name="LeafCollision" type="CollisionShape3D" parent="DoorLeaf"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.52, 0, 0)
+shape = SubResource("Shape_Leaf")
+
+[node name="HandleAssembly" type="Node3D" parent="DoorLeaf"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.92, -0.08, 0)
+
+[node name="Stem" type="MeshInstance3D" parent="DoorLeaf/HandleAssembly"]
+mesh = SubResource("Mesh_HandleStem")
+
+[node name="LeverFront" type="MeshInstance3D" parent="DoorLeaf/HandleAssembly"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.045, 0, 0.075)
+mesh = SubResource("Mesh_HandleLever")
+
+[node name="LeverBack" type="MeshInstance3D" parent="DoorLeaf/HandleAssembly"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.045, 0, -0.075)
+mesh = SubResource("Mesh_HandleLever")
+
+[node name="LockLightMesh" type="MeshInstance3D" parent="DoorLeaf"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.92, 0.06, 0)
+mesh = SubResource("Mesh_LockLight")
+
+[node name="HingeJoint3D" type="HingeJoint3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, -0.53, 1.1, 0)
+node_a = NodePath("../DoorFrame")
+node_b = NodePath("../DoorLeaf")
+angular_limit/enable = true
+angular_limit/upper = 0.0
+angular_limit/lower = -1.74533

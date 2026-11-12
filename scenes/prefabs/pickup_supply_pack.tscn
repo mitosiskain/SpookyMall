@@ -1,0 +1,62 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scripts/battery_cell.gd" id="1_pickup"]
+
+[sub_resource type="StandardMaterial3D" id="Mat_Case"]
+albedo_color = Color(0.24, 0.29, 0.26, 1)
+roughness = 0.65
+
+[sub_resource type="StandardMaterial3D" id="Mat_Band"]
+albedo_color = Color(0.38, 0.86, 0.52, 1)
+roughness = 0.45
+
+[sub_resource type="StandardMaterial3D" id="Mat_Terminal"]
+albedo_color = Color(0.82, 0.84, 0.88, 1)
+metallic = 0.8
+roughness = 0.25
+
+[sub_resource type="BoxMesh" id="Mesh_Case"]
+material = SubResource("Mat_Case")
+size = Vector3(0.13, 0.085, 0.18)
+
+[sub_resource type="BoxMesh" id="Mesh_Band"]
+material = SubResource("Mat_Band")
+size = Vector3(0.134, 0.026, 0.1)
+
+[sub_resource type="CylinderMesh" id="Mesh_Terminal"]
+material = SubResource("Mat_Terminal")
+top_radius = 0.012
+bottom_radius = 0.012
+height = 0.018
+
+[sub_resource type="BoxShape3D" id="Shape_Pack"]
+size = Vector3(0.14, 0.095, 0.19)
+
+[node name="PickupSupplyPack" type="RigidBody3D"]
+mass = 0.75
+continuous_cd = true
+linear_damp = 0.2
+angular_damp = 0.5
+script = ExtResource("1_pickup")
+prop_name = "Battery Cell Pack"
+hold_distance_override = 1.25
+slot_accent_color = Color(0.45, 0.88, 0.56, 1)
+hand_rotation_degrees = Vector3(10, -24, 4)
+
+[node name="CaseMesh" type="MeshInstance3D" parent="."]
+mesh = SubResource("Mesh_Case")
+
+[node name="BandMesh" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.008, 0)
+mesh = SubResource("Mesh_Band")
+
+[node name="TerminalLeft" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.035, 0.05, -0.055)
+mesh = SubResource("Mesh_Terminal")
+
+[node name="TerminalRight" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.035, 0.05, -0.055)
+mesh = SubResource("Mesh_Terminal")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("Shape_Pack")

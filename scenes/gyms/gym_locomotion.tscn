@@ -1,0 +1,376 @@
+[gd_scene load_steps=37 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/prefabs/player_controller.tscn" id="1_player_prefab"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
+sky_top_color = Color(0.11, 0.15, 0.23, 1)
+sky_horizon_color = Color(0.28, 0.33, 0.41, 1)
+ground_bottom_color = Color(0.08, 0.09, 0.11, 1)
+ground_horizon_color = Color(0.22, 0.25, 0.3, 1)
+
+[sub_resource type="Sky" id="Sky_gym"]
+sky_material = SubResource("ProceduralSkyMaterial_sky")
+
+[sub_resource type="Environment" id="Environment_gym"]
+background_mode = 2
+sky = SubResource("Sky_gym")
+tonemap_mode = 2
+ssao_enabled = true
+glow_enabled = true
+
+[sub_resource type="StandardMaterial3D" id="Mat_Floor"]
+albedo_color = Color(0.2, 0.22, 0.25, 1)
+roughness = 0.88
+
+[sub_resource type="StandardMaterial3D" id="Mat_Wall"]
+albedo_color = Color(0.32, 0.34, 0.38, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="Mat_Marker"]
+albedo_color = Color(0.85, 0.68, 0.22, 1)
+roughness = 0.65
+
+[sub_resource type="StandardMaterial3D" id="Mat_Crouch"]
+albedo_color = Color(0.22, 0.52, 0.62, 1)
+roughness = 0.7
+
+[sub_resource type="StandardMaterial3D" id="Mat_CrouchAlert"]
+albedo_color = Color(0.82, 0.42, 0.18, 1)
+roughness = 0.65
+
+[sub_resource type="StandardMaterial3D" id="Mat_Jump"]
+albedo_color = Color(0.28, 0.56, 0.4, 1)
+roughness = 0.72
+
+[sub_resource type="StandardMaterial3D" id="Mat_Ramp"]
+albedo_color = Color(0.46, 0.42, 0.58, 1)
+roughness = 0.75
+
+[sub_resource type="BoxMesh" id="Mesh_Floor"]
+material = SubResource("Mat_Floor")
+size = Vector3(32, 0.5, 32)
+
+[sub_resource type="BoxShape3D" id="Shape_Floor"]
+size = Vector3(32, 0.5, 32)
+
+[sub_resource type="BoxMesh" id="Mesh_WallNS"]
+material = SubResource("Mat_Wall")
+size = Vector3(33, 2.5, 0.5)
+
+[sub_resource type="BoxShape3D" id="Shape_WallNS"]
+size = Vector3(33, 2.5, 0.5)
+
+[sub_resource type="BoxMesh" id="Mesh_WallEW"]
+material = SubResource("Mat_Wall")
+size = Vector3(0.5, 2.5, 32)
+
+[sub_resource type="BoxShape3D" id="Shape_WallEW"]
+size = Vector3(0.5, 2.5, 32)
+
+[sub_resource type="BoxMesh" id="Mesh_RunwayStrip"]
+material = SubResource("Mat_Marker")
+size = Vector3(3, 0.02, 0.25)
+
+[sub_resource type="BoxMesh" id="Mesh_GatePillar"]
+material = SubResource("Mat_Crouch")
+size = Vector3(0.4, 2.4, 0.8)
+
+[sub_resource type="BoxShape3D" id="Shape_GatePillar"]
+size = Vector3(0.4, 2.4, 0.8)
+
+[sub_resource type="BoxMesh" id="Mesh_GateHeader"]
+material = SubResource("Mat_Crouch")
+size = Vector3(3.6, 0.3, 0.8)
+
+[sub_resource type="BoxShape3D" id="Shape_GateHeader"]
+size = Vector3(3.6, 0.3, 0.8)
+
+[sub_resource type="BoxMesh" id="Mesh_TunnelWall"]
+material = SubResource("Mat_Crouch")
+size = Vector3(0.4, 1.55, 3.6)
+
+[sub_resource type="BoxShape3D" id="Shape_TunnelWall"]
+size = Vector3(0.4, 1.55, 3.6)
+
+[sub_resource type="BoxMesh" id="Mesh_TunnelRoof"]
+material = SubResource("Mat_CrouchAlert")
+size = Vector3(3.6, 0.3, 3.6)
+
+[sub_resource type="BoxShape3D" id="Shape_TunnelRoof"]
+size = Vector3(3.6, 0.3, 3.6)
+
+[sub_resource type="BoxMesh" id="Mesh_Step1"]
+material = SubResource("Mat_Jump")
+size = Vector3(2.4, 0.45, 2)
+
+[sub_resource type="BoxShape3D" id="Shape_Step1"]
+size = Vector3(2.4, 0.45, 2)
+
+[sub_resource type="BoxMesh" id="Mesh_Step2"]
+material = SubResource("Mat_Jump")
+size = Vector3(2.4, 0.9, 2)
+
+[sub_resource type="BoxShape3D" id="Shape_Step2"]
+size = Vector3(2.4, 0.9, 2)
+
+[sub_resource type="BoxMesh" id="Mesh_Step3"]
+material = SubResource("Mat_Jump")
+size = Vector3(2.4, 1.35, 2.6)
+
+[sub_resource type="BoxShape3D" id="Shape_Step3"]
+size = Vector3(2.4, 1.35, 2.6)
+
+[sub_resource type="BoxMesh" id="Mesh_LandingDeck"]
+material = SubResource("Mat_Jump")
+size = Vector3(5.8, 1.35, 3)
+
+[sub_resource type="BoxShape3D" id="Shape_LandingDeck"]
+size = Vector3(5.8, 1.35, 3)
+
+[sub_resource type="BoxMesh" id="Mesh_SlopeRamp"]
+material = SubResource("Mat_Ramp")
+size = Vector3(2.4, 0.4, 5.3)
+
+[sub_resource type="BoxShape3D" id="Shape_SlopeRamp"]
+size = Vector3(2.4, 0.4, 5.3)
+
+[node name="GymLocomotion" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_gym")
+
+[node name="Lighting" type="Node3D" parent="."]
+
+[node name="SunLight" type="DirectionalLight3D" parent="Lighting"]
+transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 0, 12, 0)
+light_energy = 1.0
+shadow_enabled = true
+
+[node name="CenterFillLight" type="OmniLight3D" parent="Lighting"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 5.5, 2)
+light_color = Color(1, 0.96, 0.9, 1)
+light_energy = 1.6
+omni_range = 22.0
+
+[node name="CrouchLaneLight" type="OmniLight3D" parent="Lighting"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.5, 1.05, -3.5)
+light_color = Color(0.85, 0.95, 1, 1)
+light_energy = 1.2
+omni_range = 8.0
+
+[node name="JumpLaneLight" type="OmniLight3D" parent="Lighting"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.5, 5, -3)
+light_color = Color(1, 0.97, 0.92, 1)
+light_energy = 1.4
+omni_range = 18.0
+
+[node name="Arena" type="Node3D" parent="."]
+
+[node name="Floor" type="StaticBody3D" parent="Arena"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.25, 0)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Arena/Floor"]
+mesh = SubResource("Mesh_Floor")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Arena/Floor"]
+shape = SubResource("Shape_Floor")
+
+[node name="NorthWall" type="StaticBody3D" parent="Arena"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.25, -16.25)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Arena/NorthWall"]
+mesh = SubResource("Mesh_WallNS")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Arena/NorthWall"]
+shape = SubResource("Shape_WallNS")
+
+[node name="SouthWall" type="StaticBody3D" parent="Arena"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.25, 16.25)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Arena/SouthWall"]
+mesh = SubResource("Mesh_WallNS")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Arena/SouthWall"]
+shape = SubResource("Shape_WallNS")
+
+[node name="WestWall" type="StaticBody3D" parent="Arena"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16.25, 1.25, 0)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Arena/WestWall"]
+mesh = SubResource("Mesh_WallEW")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Arena/WestWall"]
+shape = SubResource("Shape_WallEW")
+
+[node name="EastWall" type="StaticBody3D" parent="Arena"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16.25, 1.25, 0)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Arena/EastWall"]
+mesh = SubResource("Mesh_WallEW")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Arena/EastWall"]
+shape = SubResource("Shape_WallEW")
+
+[node name="SprintRunwayMarkers" type="Node3D" parent="Arena"]
+
+[node name="Marker_0m" type="MeshInstance3D" parent="Arena/SprintRunwayMarkers"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01, 6)
+mesh = SubResource("Mesh_RunwayStrip")
+
+[node name="Marker_4m" type="MeshInstance3D" parent="Arena/SprintRunwayMarkers"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01, 2)
+mesh = SubResource("Mesh_RunwayStrip")
+
+[node name="Marker_8m" type="MeshInstance3D" parent="Arena/SprintRunwayMarkers"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01, -2)
+mesh = SubResource("Mesh_RunwayStrip")
+
+[node name="Marker_12m" type="MeshInstance3D" parent="Arena/SprintRunwayMarkers"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01, -6)
+mesh = SubResource("Mesh_RunwayStrip")
+
+[node name="Marker_16m" type="MeshInstance3D" parent="Arena/SprintRunwayMarkers"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01, -10)
+mesh = SubResource("Mesh_RunwayStrip")
+
+[node name="RunwayLabel3D" type="Label3D" parent="Arena/SprintRunwayMarkers"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.65, 6)
+text = "WALK / SPRINT RUNWAY (4m MARKERS)"
+font_size = 42
+outline_size = 10
+
+[node name="CrouchCourse" type="Node3D" parent="."]
+
+[node name="StandingGateLeftPillar" type="StaticBody3D" parent="CrouchCourse"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8.1, 1.2, 3)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="CrouchCourse/StandingGateLeftPillar"]
+mesh = SubResource("Mesh_GatePillar")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="CrouchCourse/StandingGateLeftPillar"]
+shape = SubResource("Shape_GatePillar")
+
+[node name="StandingGateRightPillar" type="StaticBody3D" parent="CrouchCourse"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.9, 1.2, 3)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="CrouchCourse/StandingGateRightPillar"]
+mesh = SubResource("Mesh_GatePillar")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="CrouchCourse/StandingGateRightPillar"]
+shape = SubResource("Shape_GatePillar")
+
+[node name="StandingGateHeader_2m1" type="StaticBody3D" parent="CrouchCourse"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.5, 2.25, 3)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="CrouchCourse/StandingGateHeader_2m1"]
+mesh = SubResource("Mesh_GateHeader")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="CrouchCourse/StandingGateHeader_2m1"]
+shape = SubResource("Shape_GateHeader")
+
+[node name="StandingGateLabel3D" type="Label3D" parent="CrouchCourse"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.5, 2.65, 3.45)
+text = "STANDING CLEARANCE (2.1m)"
+font_size = 42
+outline_size = 10
+
+[node name="CrouchTunnelLeftWall" type="StaticBody3D" parent="CrouchCourse"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8.1, 0.775, -3.5)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="CrouchCourse/CrouchTunnelLeftWall"]
+mesh = SubResource("Mesh_TunnelWall")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="CrouchCourse/CrouchTunnelLeftWall"]
+shape = SubResource("Shape_TunnelWall")
+
+[node name="CrouchTunnelRightWall" type="StaticBody3D" parent="CrouchCourse"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.9, 0.775, -3.5)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="CrouchCourse/CrouchTunnelRightWall"]
+mesh = SubResource("Mesh_TunnelWall")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="CrouchCourse/CrouchTunnelRightWall"]
+shape = SubResource("Shape_TunnelWall")
+
+[node name="CrouchTunnelRoof_1m25" type="StaticBody3D" parent="CrouchCourse"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.5, 1.4, -3.5)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="CrouchCourse/CrouchTunnelRoof_1m25"]
+mesh = SubResource("Mesh_TunnelRoof")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="CrouchCourse/CrouchTunnelRoof_1m25"]
+shape = SubResource("Shape_TunnelRoof")
+
+[node name="CrouchTunnelLabel3D" type="Label3D" parent="CrouchCourse"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.5, 1.85, -1.65)
+text = "CROUCH TUNNEL (1.25m — Ctrl / C)"
+font_size = 42
+outline_size = 10
+
+[node name="JumpAndSlopeCourse" type="Node3D" parent="."]
+
+[node name="JumpStep1_0m45" type="StaticBody3D" parent="JumpAndSlopeCourse"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 0.225, 4)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="JumpAndSlopeCourse/JumpStep1_0m45"]
+mesh = SubResource("Mesh_Step1")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="JumpAndSlopeCourse/JumpStep1_0m45"]
+shape = SubResource("Shape_Step1")
+
+[node name="JumpStep2_0m90" type="StaticBody3D" parent="JumpAndSlopeCourse"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 0.45, 1.2)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="JumpAndSlopeCourse/JumpStep2_0m90"]
+mesh = SubResource("Mesh_Step2")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="JumpAndSlopeCourse/JumpStep2_0m90"]
+shape = SubResource("Shape_Step2")
+
+[node name="JumpStep3_1m35" type="StaticBody3D" parent="JumpAndSlopeCourse"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 0.675, -1.9)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="JumpAndSlopeCourse/JumpStep3_1m35"]
+mesh = SubResource("Mesh_Step3")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="JumpAndSlopeCourse/JumpStep3_1m35"]
+shape = SubResource("Shape_Step3")
+
+[node name="SprintJumpLandingDeck" type="StaticBody3D" parent="JumpAndSlopeCourse"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.7, 0.675, -8.1)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="JumpAndSlopeCourse/SprintJumpLandingDeck"]
+mesh = SubResource("Mesh_LandingDeck")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="JumpAndSlopeCourse/SprintJumpLandingDeck"]
+shape = SubResource("Shape_LandingDeck")
+
+[node name="SlopeRamp_15deg" type="StaticBody3D" parent="JumpAndSlopeCourse"]
+transform = Transform3D(1, 0, 0, 0, 0.965427, -0.260673, 0, 0.260673, 0.965427, 9.4, 0.468, -4.15)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="JumpAndSlopeCourse/SlopeRamp_15deg"]
+mesh = SubResource("Mesh_SlopeRamp")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="JumpAndSlopeCourse/SlopeRamp_15deg"]
+shape = SubResource("Shape_SlopeRamp")
+
+[node name="JumpStepsLabel3D" type="Label3D" parent="JumpAndSlopeCourse"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 0.95, 5.05)
+text = "JUMP STEPS (0.45m -> 1.35m)"
+font_size = 42
+outline_size = 10
+
+[node name="SprintGapLabel3D" type="Label3D" parent="JumpAndSlopeCourse"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 2.05, -3.2)
+text = "SPRINT + JUMP GAP (3.4m)"
+font_size = 42
+outline_size = 10
+
+[node name="SlopeRampLabel3D" type="Label3D" parent="JumpAndSlopeCourse"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.4, 0.95, -1.3)
+text = "WALKABLE RAMP (15 deg)"
+font_size = 42
+outline_size = 10
+
+[node name="PlayerController" parent="." instance=ExtResource("1_player_prefab")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 11)

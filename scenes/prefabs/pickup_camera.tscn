@@ -1,0 +1,286 @@
+[gd_scene load_steps=17 format=3]
+
+[ext_resource type="Script" path="res://scripts/photo_camera_item.gd" id="1_cam_script"]
+[ext_resource type="PackedScene" path="res://SourceAssets/Equipment/Prepared/SM_DigitalCamera.glb" id="2_cam_model"]
+[ext_resource type="PackedScene" path="res://scenes/prefabs/pickup_supply_pack.tscn" id="3_battery"]
+[ext_resource type="AudioStream" path="res://SourceAssets/EquipmentSounds/SW_Camera_FlashShutter.wav" id="4_shutter_sfx"]
+[ext_resource type="AudioStream" path="res://SourceAssets/EquipmentSounds/SW_Flashlight_Click_Off.wav" id="5_click_sfx"]
+[ext_resource type="Script" path="res://scripts/camera_viewfinder_hud.gd" id="6_finder_hud"]
+
+[sub_resource type="StandardMaterial3D" id="Mat_RearLcd"]
+albedo_color = Color(0.04, 0.05, 0.06, 1)
+roughness = 0.22
+
+[sub_resource type="QuadMesh" id="Mesh_RearLcd"]
+material = SubResource("Mat_RearLcd")
+size = Vector2(0.074, 0.0555)
+
+[sub_resource type="StandardMaterial3D" id="Mat_StatusLed"]
+albedo_color = Color(0.22, 0.95, 0.48, 1)
+emission_enabled = true
+emission = Color(0.22, 0.95, 0.48, 1)
+emission_energy_multiplier = 2.6
+
+[sub_resource type="SphereMesh" id="Mesh_StatusLed"]
+material = SubResource("Mat_StatusLed")
+radius = 0.0034
+height = 0.0068
+
+[sub_resource type="StandardMaterial3D" id="Mat_FlashLed"]
+albedo_color = Color(0.32, 0.88, 1, 1)
+emission_enabled = true
+emission = Color(0.32, 0.88, 1, 1)
+emission_energy_multiplier = 2.6
+
+[sub_resource type="BoxMesh" id="Mesh_FlashLed"]
+material = SubResource("Mat_FlashLed")
+size = Vector3(0.007, 0.004, 0.003)
+
+[sub_resource type="StandardMaterial3D" id="Mat_FlashWindow"]
+albedo_color = Color(0.86, 0.9, 0.96, 1)
+roughness = 0.16
+
+[sub_resource type="BoxMesh" id="Mesh_FlashWindow"]
+material = SubResource("Mat_FlashWindow")
+size = Vector3(0.025, 0.011, 0.003)
+
+[sub_resource type="BoxShape3D" id="Shape_Camera"]
+size = Vector3(0.145, 0.084, 0.095)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_finder_frame"]
+bg_color = Color(0, 0, 0, 0)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.92, 0.96, 1, 0.72)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[node name="PickupCamera" type="RigidBody3D"]
+mass = 0.52
+continuous_cd = true
+linear_damp = 0.22
+angular_damp = 0.6
+script = ExtResource("1_cam_script")
+prop_name = "Digital Camera"
+hold_distance_override = 1.15
+slot_accent_color = Color(0.46, 0.78, 0.98, 1)
+hand_offset = Vector3(-0.05, 0.035, 0.06)
+hand_rotation_degrees = Vector3(5, 13, -2)
+battery_prefab = ExtResource("3_battery")
+
+[node name="VisualRoot" type="Node3D" parent="."]
+
+[node name="CameraModel" parent="VisualRoot" instance=ExtResource("2_cam_model")]
+
+[node name="RearLcdScreenMesh" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.014, -0.003, 0.0218)
+cast_shadow = 0
+mesh = SubResource("Mesh_RearLcd")
+
+[node name="StatusLedMesh" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.04, 0.025, 0.0204)
+cast_shadow = 0
+mesh = SubResource("Mesh_StatusLed")
+
+[node name="FlashLedMesh" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.053, 0.025, 0.0204)
+cast_shadow = 0
+mesh = SubResource("Mesh_FlashLed")
+
+[node name="FlashWindowMesh" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.046, 0.024, -0.0222)
+cast_shadow = 0
+mesh = SubResource("Mesh_FlashWindow")
+
+[node name="LensOriginMarker" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.012, -0.002, -0.065)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.016)
+shape = SubResource("Shape_Camera")
+
+[node name="FlashSpotLight" type="SpotLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.046, 0.024, -0.068)
+visible = false
+light_color = Color(0.96, 0.98, 1, 1)
+light_energy = 11.5
+shadow_enabled = true
+spot_range = 20.0
+spot_attenuation = 1.25
+spot_angle = 68.0
+spot_angle_attenuation = 1.35
+
+[node name="FlashBounceLight" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.024, -0.085)
+visible = false
+light_color = Color(0.96, 0.98, 1, 1)
+light_energy = 1.8
+omni_range = 4.2
+omni_attenuation = 1.35
+
+[node name="PhotoCaptureViewport" type="SubViewport" parent="."]
+size = Vector2i(320, 240)
+render_target_update_mode = 0
+
+[node name="CaptureCamera" type="Camera3D" parent="PhotoCaptureViewport"]
+fov = 50.0
+
+[node name="ShutterAudio" type="AudioStreamPlayer3D" parent="."]
+stream = ExtResource("4_shutter_sfx")
+volume_db = -2.0
+max_distance = 18.0
+
+[node name="ClickAudio" type="AudioStreamPlayer3D" parent="."]
+stream = ExtResource("5_click_sfx")
+volume_db = -4.0
+max_distance = 12.0
+
+[node name="ViewfinderLayer" type="CanvasLayer" parent="."]
+layer = 5
+visible = false
+script = ExtResource("6_finder_hud")
+
+[node name="ViewfinderRoot" type="Control" parent="ViewfinderLayer"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="MaskLeft" type="ColorRect" parent="ViewfinderLayer/ViewfinderRoot"]
+layout_mode = 1
+anchors_preset = -1
+anchor_right = 0.125
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0.01, 0.015, 0.025, 0.78)
+
+[node name="MaskRight" type="ColorRect" parent="ViewfinderLayer/ViewfinderRoot"]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.875
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0.01, 0.015, 0.025, 0.78)
+
+[node name="MaskTop" type="ColorRect" parent="ViewfinderLayer/ViewfinderRoot"]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.125
+anchor_right = 0.875
+anchor_bottom = 0.045
+mouse_filter = 2
+color = Color(0.01, 0.015, 0.025, 0.52)
+
+[node name="MaskBottom" type="ColorRect" parent="ViewfinderLayer/ViewfinderRoot"]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.125
+anchor_top = 0.955
+anchor_right = 0.875
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0.01, 0.015, 0.025, 0.52)
+
+[node name="FrameBox" type="Panel" parent="ViewfinderLayer/ViewfinderRoot"]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.125
+anchor_top = 0.045
+anchor_right = 0.875
+anchor_bottom = 0.955
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_finder_frame")
+
+[node name="CenterCrosshairH" type="ColorRect" parent="ViewfinderLayer/ViewfinderRoot"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -14.0
+offset_top = -1.0
+offset_right = 14.0
+offset_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.95, 0.98, 1, 0.65)
+
+[node name="CenterCrosshairV" type="ColorRect" parent="ViewfinderLayer/ViewfinderRoot"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -1.0
+offset_top = -14.0
+offset_right = 1.0
+offset_bottom = 14.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.95, 0.98, 1, 0.65)
+
+[node name="FlashModeLabel" type="Label" parent="ViewfinderLayer/ViewfinderRoot"]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.62
+anchor_top = 0.056
+anchor_right = 0.84
+anchor_bottom = 0.095
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.45, 0.92, 1, 0.95)
+theme_override_colors/font_outline_color = Color(0.03, 0.04, 0.06, 0.9)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 15
+text = "FLASH: ON  [F]"
+horizontal_alignment = 2
+
+[node name="FinderLedPip" type="ColorRect" parent="ViewfinderLayer/ViewfinderRoot"]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.855
+anchor_top = 0.072
+anchor_right = 0.855
+anchor_bottom = 0.072
+offset_left = -7.0
+offset_top = -7.0
+offset_right = 7.0
+offset_bottom = 7.0
+mouse_filter = 2
+color = Color(0.22, 0.95, 0.48, 1)
+
+[node name="ViewfinderPromptLabel" type="Label" parent="ViewfinderLayer/ViewfinderRoot"]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.2
+anchor_top = 0.905
+anchor_right = 0.8
+anchor_bottom = 0.948
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.94, 0.97, 1, 0.9)
+theme_override_colors/font_outline_color = Color(0.03, 0.04, 0.06, 0.9)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 15
+text = "[LMB] Snap Photo   •   [F] Toggle Flash   •   Release [RMB] Lower"
+horizontal_alignment = 1
+
+[node name="ShutterBlinkRect" type="ColorRect" parent="ViewfinderLayer/ViewfinderRoot"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(1, 1, 1, 0)

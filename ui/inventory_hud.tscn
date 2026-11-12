@@ -1,0 +1,259 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/inventory_hud.gd" id="1_inv_hud"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_slot"]
+bg_color = Color(0.08, 0.09, 0.12, 0.66)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.32, 0.36, 0.44, 0.65)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[node name="InventoryHUD" type="CanvasLayer"]
+layer = 6
+script = ExtResource("1_inv_hud")
+
+[node name="HUDRoot" type="Control" parent="."]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="BottomDock" type="VBoxContainer" parent="HUDRoot"]
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -330.0
+offset_top = -148.0
+offset_right = 330.0
+offset_bottom = -20.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+theme_override_constants/separation = 6
+alignment = 2
+
+[node name="FeedbackLabel" type="Label" parent="HUDRoot/BottomDock"]
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0.04, 0.05, 0.07, 0.9)
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 16
+text = "Unlocked"
+horizontal_alignment = 1
+
+[node name="EquippedHintLabel" type="Label" parent="HUDRoot/BottomDock"]
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.92, 0.94, 0.98, 0.9)
+theme_override_colors/font_outline_color = Color(0.04, 0.05, 0.07, 0.88)
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 14
+text = "Security Keycard   •   [G] Throw   [Q] Drop   [1] Holster"
+horizontal_alignment = 1
+
+[node name="HotbarRow" type="HBoxContainer" parent="HUDRoot/BottomDock"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 10
+alignment = 1
+
+[node name="Slot1" type="PanelContainer" parent="HUDRoot/BottomDock/HotbarRow"]
+custom_minimum_size = Vector2(152, 62)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_slot")
+
+[node name="Margin" type="MarginContainer" parent="HUDRoot/BottomDock/HotbarRow/Slot1"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 9
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 9
+theme_override_constants/margin_bottom = 6
+
+[node name="VBox" type="VBoxContainer" parent="HUDRoot/BottomDock/HotbarRow/Slot1/Margin"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="TopRow" type="HBoxContainer" parent="HUDRoot/BottomDock/HotbarRow/Slot1/Margin/VBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="SlotKeyLabel" type="Label" parent="HUDRoot/BottomDock/HotbarRow/Slot1/Margin/VBox/TopRow"]
+layout_mode = 2
+theme_override_colors/font_outline_color = Color(0.04, 0.05, 0.07, 0.85)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 13
+text = "1"
+
+[node name="AccentSwatch" type="ColorRect" parent="HUDRoot/BottomDock/HotbarRow/Slot1/Margin/VBox/TopRow"]
+custom_minimum_size = Vector2(0, 4)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+mouse_filter = 2
+color = Color(0.26, 0.29, 0.35, 0.45)
+
+[node name="ItemNameLabel" type="Label" parent="HUDRoot/BottomDock/HotbarRow/Slot1/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_outline_color = Color(0.04, 0.05, 0.07, 0.85)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 13
+text = "Empty"
+text_overrun_behavior = 3
+
+[node name="Slot2" type="PanelContainer" parent="HUDRoot/BottomDock/HotbarRow"]
+custom_minimum_size = Vector2(152, 62)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_slot")
+
+[node name="Margin" type="MarginContainer" parent="HUDRoot/BottomDock/HotbarRow/Slot2"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 9
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 9
+theme_override_constants/margin_bottom = 6
+
+[node name="VBox" type="VBoxContainer" parent="HUDRoot/BottomDock/HotbarRow/Slot2/Margin"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="TopRow" type="HBoxContainer" parent="HUDRoot/BottomDock/HotbarRow/Slot2/Margin/VBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="SlotKeyLabel" type="Label" parent="HUDRoot/BottomDock/HotbarRow/Slot2/Margin/VBox/TopRow"]
+layout_mode = 2
+theme_override_colors/font_outline_color = Color(0.04, 0.05, 0.07, 0.85)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 13
+text = "2"
+
+[node name="AccentSwatch" type="ColorRect" parent="HUDRoot/BottomDock/HotbarRow/Slot2/Margin/VBox/TopRow"]
+custom_minimum_size = Vector2(0, 4)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+mouse_filter = 2
+color = Color(0.26, 0.29, 0.35, 0.45)
+
+[node name="ItemNameLabel" type="Label" parent="HUDRoot/BottomDock/HotbarRow/Slot2/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_outline_color = Color(0.04, 0.05, 0.07, 0.85)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 13
+text = "Empty"
+text_overrun_behavior = 3
+
+[node name="Slot3" type="PanelContainer" parent="HUDRoot/BottomDock/HotbarRow"]
+custom_minimum_size = Vector2(152, 62)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_slot")
+
+[node name="Margin" type="MarginContainer" parent="HUDRoot/BottomDock/HotbarRow/Slot3"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 9
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 9
+theme_override_constants/margin_bottom = 6
+
+[node name="VBox" type="VBoxContainer" parent="HUDRoot/BottomDock/HotbarRow/Slot3/Margin"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="TopRow" type="HBoxContainer" parent="HUDRoot/BottomDock/HotbarRow/Slot3/Margin/VBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="SlotKeyLabel" type="Label" parent="HUDRoot/BottomDock/HotbarRow/Slot3/Margin/VBox/TopRow"]
+layout_mode = 2
+theme_override_colors/font_outline_color = Color(0.04, 0.05, 0.07, 0.85)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 13
+text = "3"
+
+[node name="AccentSwatch" type="ColorRect" parent="HUDRoot/BottomDock/HotbarRow/Slot3/Margin/VBox/TopRow"]
+custom_minimum_size = Vector2(0, 4)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+mouse_filter = 2
+color = Color(0.26, 0.29, 0.35, 0.45)
+
+[node name="ItemNameLabel" type="Label" parent="HUDRoot/BottomDock/HotbarRow/Slot3/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_outline_color = Color(0.04, 0.05, 0.07, 0.85)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 13
+text = "Empty"
+text_overrun_behavior = 3
+
+[node name="Slot4" type="PanelContainer" parent="HUDRoot/BottomDock/HotbarRow"]
+custom_minimum_size = Vector2(152, 62)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_slot")
+
+[node name="Margin" type="MarginContainer" parent="HUDRoot/BottomDock/HotbarRow/Slot4"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 9
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 9
+theme_override_constants/margin_bottom = 6
+
+[node name="VBox" type="VBoxContainer" parent="HUDRoot/BottomDock/HotbarRow/Slot4/Margin"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="TopRow" type="HBoxContainer" parent="HUDRoot/BottomDock/HotbarRow/Slot4/Margin/VBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="SlotKeyLabel" type="Label" parent="HUDRoot/BottomDock/HotbarRow/Slot4/Margin/VBox/TopRow"]
+layout_mode = 2
+theme_override_colors/font_outline_color = Color(0.04, 0.05, 0.07, 0.85)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 13
+text = "4"
+
+[node name="AccentSwatch" type="ColorRect" parent="HUDRoot/BottomDock/HotbarRow/Slot4/Margin/VBox/TopRow"]
+custom_minimum_size = Vector2(0, 4)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+mouse_filter = 2
+color = Color(0.26, 0.29, 0.35, 0.45)
+
+[node name="ItemNameLabel" type="Label" parent="HUDRoot/BottomDock/HotbarRow/Slot4/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_outline_color = Color(0.04, 0.05, 0.07, 0.85)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 13
+text = "Empty"
+text_overrun_behavior = 3

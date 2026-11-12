@@ -1,0 +1,368 @@
+[gd_scene load_steps=32 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/prefabs/player_controller.tscn" id="1_player"]
+[ext_resource type="PackedScene" path="res://scenes/prefabs/hinged_door.tscn" id="2_door"]
+[ext_resource type="PackedScene" path="res://scenes/prefabs/wall_switch.tscn" id="3_switch"]
+[ext_resource type="PackedScene" path="res://scenes/prefabs/prop_physics_box.tscn" id="4_crate"]
+[ext_resource type="PackedScene" path="res://scenes/prefabs/pickup_flashlight.tscn" id="5_flashlight"]
+[ext_resource type="PackedScene" path="res://scenes/prefabs/pickup_supply_pack.tscn" id="6_battery"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_night"]
+sky_top_color = Color(0.01, 0.015, 0.025, 1)
+sky_horizon_color = Color(0.02, 0.025, 0.04, 1)
+ground_bottom_color = Color(0.01, 0.01, 0.015, 1)
+ground_horizon_color = Color(0.02, 0.02, 0.03, 1)
+
+[sub_resource type="Sky" id="Sky_dark"]
+sky_material = SubResource("ProceduralSkyMaterial_night")
+
+[sub_resource type="Environment" id="Environment_dark_gym"]
+background_mode = 2
+sky = SubResource("Sky_dark")
+ambient_light_source = 2
+ambient_light_color = Color(0.11, 0.13, 0.18, 1)
+ambient_light_energy = 0.04
+tonemap_mode = 2
+ssao_enabled = true
+glow_enabled = true
+
+[sub_resource type="StandardMaterial3D" id="Mat_Floor"]
+albedo_color = Color(0.18, 0.2, 0.23, 1)
+roughness = 0.86
+
+[sub_resource type="StandardMaterial3D" id="Mat_Wall"]
+albedo_color = Color(0.32, 0.35, 0.39, 1)
+roughness = 0.84
+
+[sub_resource type="StandardMaterial3D" id="Mat_Ceiling"]
+albedo_color = Color(0.22, 0.24, 0.27, 1)
+roughness = 0.9
+
+[sub_resource type="StandardMaterial3D" id="Mat_Pillar"]
+albedo_color = Color(0.42, 0.4, 0.36, 1)
+roughness = 0.78
+
+[sub_resource type="StandardMaterial3D" id="Mat_Bench"]
+albedo_color = Color(0.38, 0.34, 0.29, 1)
+roughness = 0.75
+
+[sub_resource type="StandardMaterial3D" id="Mat_ExitMarker"]
+albedo_color = Color(0.18, 0.75, 0.42, 1)
+emission_enabled = true
+emission = Color(0.18, 0.75, 0.42, 1)
+emission_energy_multiplier = 0.85
+
+[sub_resource type="BoxMesh" id="Mesh_Floor"]
+material = SubResource("Mat_Floor")
+size = Vector3(14.5, 0.5, 22.5)
+
+[sub_resource type="BoxShape3D" id="Shape_Floor"]
+size = Vector3(14.5, 0.5, 22.5)
+
+[sub_resource type="BoxMesh" id="Mesh_Ceiling"]
+material = SubResource("Mat_Ceiling")
+size = Vector3(14.5, 0.3, 22.5)
+
+[sub_resource type="BoxShape3D" id="Shape_Ceiling"]
+size = Vector3(14.5, 0.3, 22.5)
+
+[sub_resource type="BoxMesh" id="Mesh_OuterWallNS"]
+material = SubResource("Mat_Wall")
+size = Vector3(14.48, 3.2, 0.24)
+
+[sub_resource type="BoxShape3D" id="Shape_OuterWallNS"]
+size = Vector3(14.48, 3.2, 0.24)
+
+[sub_resource type="BoxMesh" id="Mesh_OuterWallEW"]
+material = SubResource("Mat_Wall")
+size = Vector3(0.24, 3.2, 22.24)
+
+[sub_resource type="BoxShape3D" id="Shape_OuterWallEW"]
+size = Vector3(0.24, 3.2, 22.24)
+
+[sub_resource type="BoxMesh" id="Mesh_PartitionSide"]
+material = SubResource("Mat_Wall")
+size = Vector3(6.35, 3.2, 0.22)
+
+[sub_resource type="BoxShape3D" id="Shape_PartitionSide"]
+size = Vector3(6.35, 3.2, 0.22)
+
+[sub_resource type="BoxMesh" id="Mesh_Transom"]
+material = SubResource("Mat_Wall")
+size = Vector3(1.3, 0.85, 0.22)
+
+[sub_resource type="BoxShape3D" id="Shape_Transom"]
+size = Vector3(1.3, 0.85, 0.22)
+
+[sub_resource type="BoxMesh" id="Mesh_Pillar"]
+material = SubResource("Mat_Pillar")
+size = Vector3(0.55, 3.2, 0.55)
+
+[sub_resource type="BoxShape3D" id="Shape_Pillar"]
+size = Vector3(0.55, 3.2, 0.55)
+
+[sub_resource type="BoxMesh" id="Mesh_GearBench"]
+material = SubResource("Mat_Bench")
+size = Vector3(3.3, 0.85, 0.95)
+
+[sub_resource type="BoxShape3D" id="Shape_GearBench"]
+size = Vector3(3.3, 0.85, 0.95)
+
+[sub_resource type="BoxMesh" id="Mesh_SmallTable"]
+material = SubResource("Mat_Bench")
+size = Vector3(1.4, 0.85, 0.9)
+
+[sub_resource type="BoxShape3D" id="Shape_SmallTable"]
+size = Vector3(1.4, 0.85, 0.9)
+
+[sub_resource type="BoxMesh" id="Mesh_ExitStrip"]
+material = SubResource("Mat_ExitMarker")
+size = Vector3(0.45, 0.12, 0.04)
+
+[node name="GymFlashlight" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_dark_gym")
+
+[node name="Lighting" type="Node3D" parent="."]
+
+[node name="FoyerWorkLight" type="OmniLight3D" parent="Lighting"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, 2.9, 4.4)
+light_color = Color(1, 0.94, 0.84, 1)
+light_energy = 1.35
+shadow_enabled = true
+omni_range = 8.5
+
+[node name="Architecture" type="Node3D" parent="."]
+
+[node name="Floor" type="StaticBody3D" parent="Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.25, -3)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Architecture/Floor"]
+mesh = SubResource("Mesh_Floor")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Architecture/Floor"]
+shape = SubResource("Shape_Floor")
+
+[node name="Ceiling" type="StaticBody3D" parent="Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.35, -3)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Architecture/Ceiling"]
+mesh = SubResource("Mesh_Ceiling")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Architecture/Ceiling"]
+shape = SubResource("Shape_Ceiling")
+
+[node name="NorthBackWall" type="StaticBody3D" parent="Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, -14.12)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Architecture/NorthBackWall"]
+mesh = SubResource("Mesh_OuterWallNS")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Architecture/NorthBackWall"]
+shape = SubResource("Shape_OuterWallNS")
+
+[node name="SouthFrontWall" type="StaticBody3D" parent="Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, 8.12)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Architecture/SouthFrontWall"]
+mesh = SubResource("Mesh_OuterWallNS")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Architecture/SouthFrontWall"]
+shape = SubResource("Shape_OuterWallNS")
+
+[node name="WestWall" type="StaticBody3D" parent="Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.12, 1.6, -3)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Architecture/WestWall"]
+mesh = SubResource("Mesh_OuterWallEW")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Architecture/WestWall"]
+shape = SubResource("Shape_OuterWallEW")
+
+[node name="EastWall" type="StaticBody3D" parent="Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.12, 1.6, -3)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Architecture/EastWall"]
+mesh = SubResource("Mesh_OuterWallEW")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Architecture/EastWall"]
+shape = SubResource("Shape_OuterWallEW")
+
+[node name="PartitionLeft" type="StaticBody3D" parent="Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.825, 1.6, 1.5)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Architecture/PartitionLeft"]
+mesh = SubResource("Mesh_PartitionSide")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Architecture/PartitionLeft"]
+shape = SubResource("Shape_PartitionSide")
+
+[node name="PartitionRight" type="StaticBody3D" parent="Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.825, 1.6, 1.5)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Architecture/PartitionRight"]
+mesh = SubResource("Mesh_PartitionSide")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Architecture/PartitionRight"]
+shape = SubResource("Shape_PartitionSide")
+
+[node name="DoorTransom" type="StaticBody3D" parent="Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.775, 1.5)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Architecture/DoorTransom"]
+mesh = SubResource("Mesh_Transom")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Architecture/DoorTransom"]
+shape = SubResource("Shape_Transom")
+
+[node name="PillarNearWest" type="StaticBody3D" parent="Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.5, 1.6, -3.2)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Architecture/PillarNearWest"]
+mesh = SubResource("Mesh_Pillar")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Architecture/PillarNearWest"]
+shape = SubResource("Shape_Pillar")
+
+[node name="PillarNearEast" type="StaticBody3D" parent="Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, 1.6, -3.2)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Architecture/PillarNearEast"]
+mesh = SubResource("Mesh_Pillar")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Architecture/PillarNearEast"]
+shape = SubResource("Shape_Pillar")
+
+[node name="PillarFarWest" type="StaticBody3D" parent="Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.5, 1.6, -8.5)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Architecture/PillarFarWest"]
+mesh = SubResource("Mesh_Pillar")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Architecture/PillarFarWest"]
+shape = SubResource("Shape_Pillar")
+
+[node name="PillarFarEast" type="StaticBody3D" parent="Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, 1.6, -8.5)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Architecture/PillarFarEast"]
+mesh = SubResource("Mesh_Pillar")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Architecture/PillarFarEast"]
+shape = SubResource("Shape_Pillar")
+
+[node name="FarExitMarker" type="MeshInstance3D" parent="Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.65, -13.97)
+mesh = SubResource("Mesh_ExitStrip")
+
+[node name="FoyerStaging" type="Node3D" parent="."]
+
+[node name="DarkHallDoor" parent="FoyerStaging" instance=ExtResource("2_door")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1.5)
+door_name = "Dark Service Hall Door"
+
+[node name="FoyerLightSwitch" parent="FoyerStaging" node_paths=PackedStringArray("target_lights") instance=ExtResource("3_switch")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.15, 1.32, 1.62)
+switch_name = "Foyer Work Lamp (Total Blackout)"
+is_on = true
+target_lights = [NodePath("../../Lighting/FoyerWorkLight")]
+
+[node name="DoorHeaderSign" type="Label3D" parent="FoyerStaging"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.62, 1.64)
+text = "PITCH-DARK SERVICE HALL (15m RANGE TEST)
+[RMB] Toggle Equipped Flashlight  |  [1-4] Holster as Clipped Shoulder Light  |  [R] Eject / Swap Battery"
+font_size = 22
+outline_size = 8
+
+[node name="GearBench" type="StaticBody3D" parent="FoyerStaging"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.9, 0.425, 3.7)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="FoyerStaging/GearBench"]
+mesh = SubResource("Mesh_GearBench")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="FoyerStaging/GearBench"]
+shape = SubResource("Shape_GearBench")
+
+[node name="MainFlashlight" parent="FoyerStaging" instance=ExtResource("5_flashlight")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.1, 0.935, 3.7)
+
+[node name="LowBatteryFlashlight" parent="FoyerStaging" instance=ExtResource("5_flashlight")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.55, 0.935, 3.7)
+prop_name = "Dying Flashlight (Flicker Test)"
+battery_charge = 0.16
+full_battery_seconds = 42.0
+
+[node name="FreshBattery1" parent="FoyerStaging" instance=ExtResource("6_battery")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.85, 0.905, 3.7)
+
+[node name="FreshBattery2" parent="FoyerStaging" instance=ExtResource("6_battery")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.4, 0.905, 3.7)
+
+[node name="FreshBattery3" parent="FoyerStaging" instance=ExtResource("6_battery")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.95, 0.905, 3.7)
+
+[node name="DeadBatterySample" parent="FoyerStaging" instance=ExtResource("6_battery")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, 0.905, 3.7)
+charge_ratio = 0.0
+
+[node name="OffhandTable" type="StaticBody3D" parent="FoyerStaging"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.2, 0.425, 3.7)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="FoyerStaging/OffhandTable"]
+mesh = SubResource("Mesh_SmallTable")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="FoyerStaging/OffhandTable"]
+shape = SubResource("Shape_SmallTable")
+
+[node name="ShoulderCarryCrate" parent="FoyerStaging" instance=ExtResource("4_crate")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.2, 1.08, 3.7)
+prop_name = "Crate (Shoulder-Light Carry Test)"
+
+[node name="DarkHallProps" type="Node3D" parent="."]
+
+[node name="Marker5mSign" type="Label3D" parent="DarkHallProps"]
+transform = Transform3D(-4.37114e-08, 0, 1, 0, 1, 0, -1, 0, -4.37114e-08, -6.96, 1.65, -3.5)
+text = "5m"
+font_size = 42
+outline_size = 8
+
+[node name="Marker10mSign" type="Label3D" parent="DarkHallProps"]
+transform = Transform3D(-4.37114e-08, 0, 1, 0, 1, 0, -1, 0, -4.37114e-08, -6.96, 1.65, -8.5)
+text = "10m"
+font_size = 42
+outline_size = 8
+
+[node name="Marker15mSign" type="Label3D" parent="DarkHallProps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.85, -13.95)
+text = "15m — BACK STORAGE WALL"
+font_size = 38
+outline_size = 8
+
+[node name="MidHallCrate1" parent="DarkHallProps" instance=ExtResource("4_crate")]
+transform = Transform3D(0.939693, 0, 0.34202, 0, 1, 0, -0.34202, 0, 0.939693, -1.1, 0.35, -5.8)
+prop_name = "Shadow Test Crate"
+
+[node name="MidHallCrate2" parent="DarkHallProps" instance=ExtResource("4_crate")]
+transform = Transform3D(0.965926, 0, -0.258819, 0, 1, 0, 0.258819, 0, 0.965926, 1.35, 0.35, -9.4)
+prop_name = "Corridor Supply Crate"
+
+[node name="BackStorageTable" type="StaticBody3D" parent="DarkHallProps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.425, -12.8)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="DarkHallProps/BackStorageTable"]
+mesh = SubResource("Mesh_SmallTable")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="DarkHallProps/BackStorageTable"]
+shape = SubResource("Shape_SmallTable")
+
+[node name="DarkHallSpareBattery" parent="DarkHallProps" instance=ExtResource("6_battery")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.25, 0.905, -12.8)
+prop_name = "Emergency Reserve Battery"
+
+[node name="DarkHallDroppedLight" parent="DarkHallProps" instance=ExtResource("5_flashlight")]
+transform = Transform3D(0.866025, 0, -0.5, 0, 1, 0, 0.5, 0, 0.866025, 0.28, 0.935, -12.8)
+prop_name = "Spare Signal Flashlight"
+
+[node name="PlayerController" parent="." instance=ExtResource("1_player")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 6.2)
