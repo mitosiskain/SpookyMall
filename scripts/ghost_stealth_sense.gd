@@ -176,6 +176,7 @@ static func pick_sightline_safe_flank(
 		var exposed: bool = is_point_exposed_to_players(players, space, pt, excl, env, lights, lit_threshold, 3.6)
 		var illum: float = sample_illumination(env, lights, space, pt + Vector3(0.0, 1.18, 0.0), excl)
 		var sc: float = rearness * 46.0 - absf(p_dist - flank_radius) * 2.8 - ghost_pos.distance_to(pt) * 0.55 + (-75.0 if exposed else (28.0 if illum < lit_threshold else 6.0))
+		if rearness < -0.15: sc -= 55.0
 		_insert_top_candidate(top_pts, top_scores, pt, sc, 5)
 
 	var best_pt: Vector3 = top_pts[0] if not top_pts.is_empty() else (anchor_pos - look_f * 3.5)
@@ -189,15 +190,19 @@ static func pick_sightline_safe_flank(
 				var plen: float = 0.0
 				for k in range(1, path.size()): plen += path[k - 1].distance_to(path[k])
 				final_sc -= plen * 0.85
-				for frac: float in [0.28, 0.54, 0.78]:
-					if is_point_exposed_to_players(players, space, _point_along_path(path, plen * frac), excl, env, lights, lit_threshold, 3.8): final_sc -= 88.0
+				for frac: float in [0.24, 0.50, 0.76]:
+					var mid_pt: Vector3 = point_along_path(path, plen * frac)
+					if is_point_exposed_to_players(players, space, mid_pt, excl, env, lights, lit_threshold, 3.8): final_sc -= 88.0
+					var rel_m := Vector3(mid_pt.x - anchor_pos.x, 0.0, mid_pt.z - anchor_pos.z)
+					if rel_m.length() < 16.0 and rel_m.length() > 0.4 and look_f.dot(rel_m.normalized()) > 0.18: final_sc -= 95.0
 		if final_sc > best_final: best_final = final_sc; best_pt = cand
 	return best_pt
 
 
 static func pick_dark_cover_escape(
-	tree: SceneTree, space: PhysicsDirectSpaceState3D, ghost_pos: Vector3, players: Array[PlayerController],
-	base_exclude: Array[RID], env: Environment, lights: Array[Light3D], lit_threshold: float, avoid_pos: Vector3 = Vector3.ZERO, has_avoid: bool = false
+	tree: SceneTree, space: PhysicsDirectSpaceState3D, ghost_pos: Vector3, players: Array[PlayerController], base_exclude: Array[RID],
+	env: Environment, lights: Array[Light3D], lit_threshold: float, avoid_pos: Vector3 = Vector3.ZERO, has_avoid: bool = false,
+	travel_dir: Vector3 = Vector3.FORWARD, look_dir: Vector3 = Vector3.FORWARD
 ) -> Vector3:
 	var excl: Array[RID] = base_exclude.duplicate()
 	for p: PlayerController in players:
@@ -215,9 +220,11 @@ static func pick_dark_cover_escape(
 		var illum: float = sample_illumination(env, lights, space, pt + Vector3(0.0, 1.18, 0.0), excl)
 		var r_dist: float = Vector2(ref_pos.x - pt.x, ref_pos.z - pt.z).length()
 		var sc: float = (68.0 if occluded else -45.0) + (28.0 if illum < lit_threshold else -12.0) + clampf(r_dist * 2.1, 0.0, 44.0) - g_dist * 0.75 + randf_range(-3.0, 3.0)
-		if r_dist < 14.0 and has_avoid: sc -= (14.0 - r_dist) * 5.5
+		if has_avoid:
+			if r_dist < 14.0: sc -= (14.0 - r_dist) * 5.5
+			sc -= GhostCircleRouter.forward_cone_penalty(pt, ref_pos, travel_dir, look_dir) * 0.75
 		if spot.spot_type == GhostTacticalSpot.SpotType.HIDING_COVER: sc += 14.0
-		if to_ref.length_squared() > 0.1 and Vector3(pt.x - ghost_pos.x, 0.0, pt.z - ghost_pos.z).normalized().dot(to_ref) > 0.50: sc -= 46.0
+		if to_ref.length_squared() > 0.1 and Vector3(pt.x - ghost_pos.x, 0.0, pt.z - ghost_pos.z).normalized().dot(to_ref) > 0.78: sc -= 46.0
 		if sc > best_sc: best_sc = sc; best_pt = pt
 	return best_pt
 
@@ -231,7 +238,7 @@ static func _insert_top_candidate(pts: Array[Vector3], scores: Array[float], pt:
 		if pts.size() > cap: pts.resize(cap); scores.resize(cap)
 
 
-static func _point_along_path(path: PackedVector3Array, target_d: float) -> Vector3:
+static func point_along_path(path: PackedVector3Array, target_d: float) -> Vector3:
 	var acc: float = 0.0
 	for i in range(1, path.size()):
 		var seg: float = path[i - 1].distance_to(path[i])

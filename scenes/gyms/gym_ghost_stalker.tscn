@@ -1776,8 +1776,8 @@ double_sided = false
 text = "GYM 08 — MULTI-HALLWAY BREAKERS, SOUND STEALTH & STALKER GRUDGE
 Grab Flashlight + Camera on Left Counter ([RMB] Beam | [Ctrl] Silent Crouch | [Shift] Sprint)
 • 5 Pitch-Dark Hallways: Hunt down tucked-away Breaker Switches (bright overhead troffer banks per zone!)
-• Calm Avoidance: Stalker avoids your footsteps/last known spot, shuts OFF lights, & laughs throwing crates
-• Light Grudge: Keep flipping hallways ON -> Stalker gets angry & hunts your last known spot + footsteps!
+• Calm & Circling: Stalker stays out of dark halls ahead of you, circles behind, & shuts OFF lights in your wake
+• Light Grudge: Keep flipping hallways ON -> Stalker kills rear lights & hunts up behind your footsteps!
 • Escape & Defense: [Ctrl] Crouch-walk silently in the dark to break tracking, or Flash Photo to force flee"
 font_size = 18
 outline_size = 7
@@ -1992,7 +1992,7 @@ transform = Transform3D(-0.978148, 0, 0.207912, 0, 1, 0, -0.207912, 0, -0.978148
 transform = Transform3D(-0.104528, 0, 0.994522, 0, 1, 0, -0.994522, 0, -0.104528, 24.28, 0.25, -8.48)
 
 [node name="GhostStalker" parent="." unique_id=451323377 instance=ExtResource("8_stalker")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10.8, 0, -10.5)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24.2, 0, -25.5)
 
 [node name="PlayerController" parent="." unique_id=167475465 instance=ExtResource("1_player")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 26.8)

@@ -37,7 +37,7 @@ static func evaluate_switch_alert(new_state: bool, by_ghost: bool, sw: WallSwitc
 	var stand: Vector3 = Vector3(sw.global_position.x, ghost_pos.y, sw.global_position.z) + fwd * 0.85
 	if not new_state and ghost_pos.distance_to(stand) > max_off_hear_r:
 		return {"valid": false}
-	return {"valid": true, "turned_on": new_state, "pos": stand, "look": -fwd}
+	return {"valid": true, "turned_on": new_state, "pos": stand, "look": fwd}
 
 
 static func tick_sabotage_step(
@@ -66,7 +66,8 @@ static func tick_throw_step(
 
 static func pick_sabotage_switch(
 	tree: SceneTree, nav_map: RID, space: PhysicsDirectSpaceState3D, ghost_pos: Vector3,
-	players: Array[PlayerController], base_exclude: Array[RID], avoid_pos: Vector3, has_avoid: bool, avoid_fresh: bool
+	players: Array[PlayerController], base_exclude: Array[RID], avoid_pos: Vector3, has_avoid: bool, avoid_fresh: bool,
+	travel_dir: Vector3 = Vector3.FORWARD, look_dir: Vector3 = Vector3.FORWARD
 ) -> Dictionary:
 	var best_sw: WallSwitch = null; var best_stand: Vector3 = ghost_pos; var best_sc: float = -INF
 	if tree == null: return {"switch": null, "stand_pos": ghost_pos}
@@ -76,7 +77,7 @@ static func pick_sabotage_switch(
 		var sw: WallSwitch = node as WallSwitch
 		if not sw.can_sabotage_lights_off(): continue
 		var avoid_d: float = Vector2(sw.global_position.x - avoid_pos.x, sw.global_position.z - avoid_pos.z).length() if has_avoid else 25.0
-		if avoid_fresh and avoid_d < 6.0: continue
+		if avoid_fresh and avoid_d < 8.5: continue
 		if bool(GhostStealthSense.evaluate_player_sight(players, space, sw.global_position - Vector3(0.0, 1.15, 0.0), base_exclude, 4.0, 24.0)["watched"]):
 			continue
 		var fwd_flat: Vector3 = Vector3(sw.global_basis.z.x, 0.0, sw.global_basis.z.z).normalized()
@@ -87,14 +88,15 @@ static func pick_sabotage_switch(
 		if nav_map.is_valid():
 			var path: PackedVector3Array = NavigationServer3D.map_get_path(nav_map, ghost_pos, stand_pt, true)
 			if path.size() >= 2 and path[path.size() - 1].distance_to(stand_pt) > 1.25: continue
-		var sc: float = clampf(avoid_d * 1.15, 0.0, 28.0) - ghost_pos.distance_to(stand_pt) * 0.85 + randf_range(-2.5, 2.5)
+		var sc: float = GhostCircleRouter.score_trail_behind_switch(sw.global_position, stand_pt, ghost_pos, avoid_pos, travel_dir, look_dir, has_avoid)
 		if sc > best_sc: best_sc = sc; best_sw = sw; best_stand = stand_pt
 	return {"switch": best_sw, "stand_pos": best_stand}
 
 
 static func pick_mischief_prop(
 	tree: SceneTree, nav_map: RID, space: PhysicsDirectSpaceState3D, ghost_pos: Vector3, players: Array[PlayerController],
-	base_exclude: Array[RID], avoid_pos: Vector3, has_avoid: bool, avoid_radius: float, last_prop: GrabbableProp
+	base_exclude: Array[RID], avoid_pos: Vector3, has_avoid: bool, avoid_radius: float, last_prop: GrabbableProp,
+	travel_dir: Vector3 = Vector3.FORWARD, look_dir: Vector3 = Vector3.FORWARD
 ) -> Dictionary:
 	var best_prop: GrabbableProp = null; var best_stand: Vector3 = ghost_pos; var best_sc: float = -INF
 	if tree == null: return {"prop": null, "stand_pos": ghost_pos}
@@ -114,10 +116,11 @@ static func pick_mischief_prop(
 		if nav_map.is_valid():
 			var path: PackedVector3Array = NavigationServer3D.map_get_path(nav_map, ghost_pos, stand_pt, true)
 			if path.size() >= 2 and path[path.size() - 1].distance_to(stand_pt) > 1.25: continue
-		# Prefer crates 12m-32m from perceived player so crash + laugh carries down neighboring hallways!
 		var earshot_bonus: float = 16.0 - absf(avoid_d - 21.0) * 0.75 if has_avoid else 6.0
 		var sc: float = earshot_bonus - ghost_pos.distance_to(stand_pt) * 0.95 + (-22.0 if prop == last_prop else 0.0) + randf_range(-3.5, 3.5)
-		if has_avoid and avoid_d < avoid_radius: sc -= (avoid_radius - avoid_d) * 4.5
+		if has_avoid:
+			if avoid_d < avoid_radius: sc -= (avoid_radius - avoid_d) * 4.5
+			sc -= GhostCircleRouter.forward_cone_penalty(prop.global_position, avoid_pos, travel_dir, look_dir) * 0.55
 		if sc > best_sc: best_sc = sc; best_prop = prop; best_stand = stand_pt
 	return {"prop": best_prop, "stand_pos": best_stand}
 
@@ -125,10 +128,13 @@ static func pick_mischief_prop(
 static func choose_calm_or_ambient_task(
 	w_hide: float, w_lights: float, w_throw: float, tree: SceneTree, nav_map: RID, space: PhysicsDirectSpaceState3D,
 	ghost_pos: Vector3, players: Array[PlayerController], base_exclude: Array[RID], env: Environment, lights: Array[Light3D],
-	lit_threshold: float, avoid_pos: Vector3, has_avoid: bool, avoid_fresh: bool, avoid_radius: float, last_prop: GrabbableProp
+	lit_threshold: float, avoid_pos: Vector3, has_avoid: bool, avoid_fresh: bool, avoid_radius: float, last_prop: GrabbableProp,
+	travel_dir: Vector3 = Vector3.FORWARD, look_dir: Vector3 = Vector3.FORWARD, force_lights: bool = false
 ) -> Dictionary:
-	var sw_res: Dictionary = pick_sabotage_switch(tree, nav_map, space, ghost_pos, players, base_exclude, avoid_pos, has_avoid, avoid_fresh) if w_lights > 0.01 else {"switch": null, "stand_pos": ghost_pos}
-	var pr_res: Dictionary = pick_mischief_prop(tree, nav_map, space, ghost_pos, players, base_exclude, avoid_pos, has_avoid, avoid_radius, last_prop) if w_throw > 0.01 else {"prop": null, "stand_pos": ghost_pos}
+	var sw_res: Dictionary = pick_sabotage_switch(tree, nav_map, space, ghost_pos, players, base_exclude, avoid_pos, has_avoid, avoid_fresh, travel_dir, look_dir) if (w_lights > 0.01 or force_lights) else {"switch": null, "stand_pos": ghost_pos}
+	if force_lights and sw_res["switch"] != null:
+		return {"task": Task.SABOTAGE_LIGHT, "target_pos": sw_res["stand_pos"], "switch": sw_res["switch"], "prop": null}
+	var pr_res: Dictionary = pick_mischief_prop(tree, nav_map, space, ghost_pos, players, base_exclude, avoid_pos, has_avoid, avoid_radius, last_prop, travel_dir, look_dir) if w_throw > 0.01 else {"prop": null, "stand_pos": ghost_pos}
 	var eff_hide: float = maxf(0.0, w_hide)
 	var eff_lights: float = (maxf(0.0, w_lights) * 1.65) if sw_res["switch"] != null else 0.0
 	var eff_throw: float = maxf(0.0, w_throw) if pr_res["prop"] != null else 0.0
@@ -140,8 +146,28 @@ static func choose_calm_or_ambient_task(
 		if roll < eff_lights + eff_throw:
 			return {"task": Task.THROW_PROP, "target_pos": pr_res["stand_pos"], "switch": null, "prop": pr_res["prop"]}
 
-	var hide_pt: Vector3 = GhostStealthSense.pick_dark_cover_escape(tree, space, ghost_pos, players, base_exclude, env, lights, lit_threshold, avoid_pos, has_avoid)
+	var hide_pt: Vector3 = GhostStealthSense.pick_dark_cover_escape(tree, space, ghost_pos, players, base_exclude, env, lights, lit_threshold, avoid_pos, has_avoid, travel_dir, look_dir)
 	return {"task": Task.HIDE_WAIT, "target_pos": hide_pt, "switch": null, "prop": null}
+
+
+static func try_angry_trail_sabotage(
+	angry: bool, has_mem: bool, direct_sense: bool, sensed_dist: float, creep_dist: float, min_lights: int, streak: int,
+	mem_fresh: bool, tree: SceneTree, nav_map: RID, space: PhysicsDirectSpaceState3D, ghost_pos: Vector3,
+	players: Array[PlayerController], base_exclude: Array[RID], avoid_pos: Vector3, travel_dir: Vector3, look_dir: Vector3
+) -> Dictionary:
+	if not angry or not has_mem or streak >= 2 or (direct_sense and sensed_dist <= creep_dist) or count_active_light_switches(tree) < min_lights:
+		return {"switch": null, "stand_pos": ghost_pos}
+	return pick_sabotage_switch(tree, nav_map, space, ghost_pos, players, base_exclude, avoid_pos, has_mem, mem_fresh, travel_dir, look_dir)
+
+
+static func check_ambient_sound_interrupt(
+	has_mem: bool, mem_age: float, is_sabotaging: bool, direct_sense: bool, sensed_dist: float, creep_dist: float, angry: bool, wake_dist: float
+) -> int:
+	if not has_mem or mem_age > 0.35: return 0
+	if is_sabotaging:
+		return (2 if angry else 1) if ((direct_sense and sensed_dist <= creep_dist * 0.75) or sensed_dist <= 4.2) else 0
+	if angry: return 3
+	return 1 if (sensed_dist <= wake_dist and (direct_sense or sensed_dist <= 4.5)) else 0
 
 
 static func can_flip_switch_now(ghost_pos: Vector3, stand_pos: Vector3, sw: WallSwitch, arrived: bool) -> bool:
