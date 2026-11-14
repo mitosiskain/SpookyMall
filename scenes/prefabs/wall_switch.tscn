@@ -1,6 +1,8 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://scripts/wall_switch.gd" id="1_switch"]
+[ext_resource type="AudioStream" path="res://SourceAssets/EquipmentSounds/SW_Flashlight_Click_On.wav" id="2_click_on"]
+[ext_resource type="AudioStream" path="res://SourceAssets/EquipmentSounds/SW_Flashlight_Click_Off.wav" id="3_click_off"]
 
 [sub_resource type="StandardMaterial3D" id="Mat_Plate"]
 albedo_color = Color(0.82, 0.83, 0.85, 1)
@@ -52,3 +54,17 @@ mesh = SubResource("Mesh_LED")
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.025)
 shape = SubResource("Shape_Hitbox")
+
+[node name="ClickOnAudio" type="AudioStreamPlayer3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.04)
+stream = ExtResource("2_click_on")
+volume_db = -1.0
+unit_size = 5.5
+max_distance = 22.0
+
+[node name="ClickOffAudio" type="AudioStreamPlayer3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.04)
+stream = ExtResource("3_click_off")
+volume_db = -0.5
+unit_size = 6.5
+max_distance = 24.0

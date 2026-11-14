@@ -27,11 +27,14 @@ enum DoorAction {
 
 @onready var rocker_pivot: Node3D = $RockerPivot
 @onready var indicator_led: MeshInstance3D = $IndicatorLED
+@onready var click_on_audio: AudioStreamPlayer3D = get_node_or_null("ClickOnAudio") as AudioStreamPlayer3D
+@onready var click_off_audio: AudioStreamPlayer3D = get_node_or_null("ClickOffAudio") as AudioStreamPlayer3D
 
 var _led_mat: StandardMaterial3D = null
 
 
 func _ready() -> void:
+	add_to_group("wall_switches")
 	if indicator_led and indicator_led.get_active_material(0) is StandardMaterial3D:
 		_led_mat = (indicator_led.get_active_material(0) as StandardMaterial3D).duplicate()
 		indicator_led.material_override = _led_mat
@@ -50,7 +53,22 @@ func interact() -> void:
 	_update_switch_visuals()
 	_apply_light_state()
 	_apply_door_action()
+	var sfx: AudioStreamPlayer3D = click_on_audio if is_on else click_off_audio
+	if sfx != null:
+		sfx.pitch_scale = randf_range(0.93, 1.04)
+		sfx.play()
 	toggled.emit(is_on)
+
+
+func has_target_lights() -> bool:
+	for light in target_lights:
+		if light != null and is_instance_valid(light):
+			return true
+	return false
+
+
+func can_sabotage_lights_off() -> bool:
+	return is_on and linked_doors.is_empty() and has_target_lights()
 
 
 func get_prompt_text() -> String:

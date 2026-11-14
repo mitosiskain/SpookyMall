@@ -1,6 +1,7 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/grabbable_prop.gd" id="1_prop"]
+[ext_resource type="AudioStream" path="res://SourceAssets/EquipmentSounds/SW_Flashlight_Click_Off.wav" id="2_impact_sfx"]
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_box"]
 albedo_color = Color(0.78, 0.56, 0.28, 1)
@@ -23,3 +24,10 @@ mesh = SubResource("BoxMesh_prop")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 shape = SubResource("BoxShape3D_prop")
+
+[node name="ImpactClatterAudio" type="AudioStreamPlayer3D" parent="."]
+stream = ExtResource("2_impact_sfx")
+volume_db = -1.5
+pitch_scale = 0.48
+unit_size = 7.5
+max_distance = 26.0

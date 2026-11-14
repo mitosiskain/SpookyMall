@@ -446,6 +446,24 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.75, 1.35, 7.96)
 switch_name = "Toggle West Aisle Lights"
 target_lights = [NodePath("../../../Lighting/WestShadowLight_North"), NodePath("../../../Lighting/WestShadowLight_South")]
 
+[node name="CenterPromenadeSwitch" parent="NavigationRegion3D/DoorsAndSwitches" unique_id=765753589 node_paths=PackedStringArray("target_lights") instance=ExtResource("3_switch")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 1.15, 1.35, 6.44)
+switch_name = "Toggle Center Promenade Light"
+is_on = true
+target_lights = [NodePath("../../../Lighting/CenterPromenadeLight")]
+
+[node name="NorthDisplaySwitch" parent="NavigationRegion3D/DoorsAndSwitches" unique_id=765753590 node_paths=PackedStringArray("target_lights") instance=ExtResource("3_switch")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.6, 1.35, -15.86)
+switch_name = "Toggle North Display Spotlight"
+is_on = true
+target_lights = [NodePath("../../../Lighting/NorthDisplaySpot")]
+
+[node name="FittingHallLightSwitch" parent="NavigationRegion3D/DoorsAndSwitches" unique_id=765753591 node_paths=PackedStringArray("target_lights") instance=ExtResource("3_switch")]
+transform = Transform3D(-4.37114e-08, 0, 1, 0, 1, 0, -1, 0, -4.37114e-08, 8.13, 1.35, 0.25)
+switch_name = "Toggle Fitting Hall Lights"
+is_on = true
+target_lights = [NodePath("../../../Lighting/FittingHallDimLight"), NodePath("../../../Lighting/StockroomDimLight")]
+
 [node name="Lighting" type="Node3D" parent="." unique_id=1212286342]
 
 [node name="FoyerCeilingLight" type="OmniLight3D" parent="Lighting" unique_id=602895178]
@@ -477,6 +495,13 @@ light_energy = 0.85
 shadow_enabled = true
 omni_range = 8.5
 
+[node name="StockroomDimLight" type="OmniLight3D" parent="Lighting" unique_id=485775456]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.3, 3.4, 7.5)
+light_color = Color(0.98, 0.78, 0.55, 1)
+light_energy = 0.85
+shadow_enabled = true
+omni_range = 8.5
+
 [node name="WestShadowLight_North" type="OmniLight3D" parent="Lighting" unique_id=1500588744]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.8, 3.45, -9.6)
 visible = false
@@ -497,12 +522,12 @@ omni_range = 11.5
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.45, 1.42, 7.98)
 pixel_size = 0.0038
 double_sided = false
-text = "GYM 08 — SHADOW STALKER, MANNEQUINS & VISIBILITY AI
+text = "GYM 08 — SHADOW STALKER, LIGHT SABOTAGE & AMBIENT MISCHIEF
 Grab Flashlight + Camera on Left Counter ([RMB] Beam | Hold [RMB]+[LMB] Photo)
-• Dark West Aisles: Stalker ignores unlit LOS! Sweep Flashlight (or flip Switch) to catch it
-• Caught in Light: Blends in like a mannequin briefly, then darts into dark cover!
-• Camera Flash ON: Captures it in the photo ([Tab] Tablet) & forces instant retreat
-• Listen Behind You: Soft breath right behind your neck -> turn around at your own risk!"
+• 4 Zone Light Switches: Stalker clicks ON lights OFF when unwatched ([LMB] to restore)
+• ~60% Ambient Loop: Hides in dark, turns off lights, or flings crates & makes distant noises
+• Walk Closer (< 7.5m): Pauses dead still for a beat, then transitions into stalking you!
+• Caught in Light / Camera Flash: Mannequin freeze -> bolts to dark cover (Flash = instant flee)"
 font_size = 19
 outline_size = 7
 
@@ -610,6 +635,21 @@ transform = Transform3D(0.866025, 0, 0.5, 0, 1, 0, -0.5, 0, 0.866025, 4.1, 0.25,
 
 [node name="Crate_FittingHall_01" parent="PropsAndGear" unique_id=520884125 instance=ExtResource("4_crate")]
 transform = Transform3D(0.984808, 0, -0.173648, 0, 1, 0, 0.173648, 0, 0.984808, 9.2, 0.25, 1.5)
+
+[node name="Crate_NorthDisplay_01" parent="PropsAndGear" unique_id=520884126 instance=ExtResource("4_crate")]
+transform = Transform3D(0.939693, 0, 0.34202, 0, 1, 0, -0.34202, 0, 0.939693, 1.1, 0.25, -14.1)
+
+[node name="Crate_NorthWestDark_01" parent="PropsAndGear" unique_id=520884127 instance=ExtResource("4_crate")]
+transform = Transform3D(0.866025, 0, -0.5, 0, 1, 0, 0.5, 0, 0.866025, -7.2, 0.25, -13.9)
+
+[node name="Crate_FarWestAisle_02" parent="PropsAndGear" unique_id=520884128 instance=ExtResource("4_crate")]
+transform = Transform3D(0.965926, 0, 0.258819, 0, 1, 0, -0.258819, 0, 0.965926, -11.8, 0.25, -6.2)
+
+[node name="Crate_FittingNorth_01" parent="PropsAndGear" unique_id=520884129 instance=ExtResource("4_crate")]
+transform = Transform3D(0.906308, 0, -0.422618, 0, 1, 0, 0.422618, 0, 0.906308, 9.6, 0.25, -8.2)
+
+[node name="Crate_StockroomSouth_01" parent="PropsAndGear" unique_id=520884130 instance=ExtResource("4_crate")]
+transform = Transform3D(0.984808, 0, 0.173648, 0, 1, 0, -0.173648, 0, 0.984808, 10.1, 0.25, 9.2)
 
 [node name="GhostStalker" parent="." unique_id=1710051090 instance=ExtResource("8_stalker")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.5, 0, -11.2)
