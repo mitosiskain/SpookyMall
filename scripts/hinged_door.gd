@@ -11,6 +11,8 @@ signal lock_state_changed(locked: bool)
 		is_locked = value
 		if is_node_ready():
 			_refresh_lock_state()
+## If true, locking this door also prevents phasing ghosts from walking through it.
+@export var blocks_ghosts_when_locked: bool = true
 
 @export_group("Swing Limits & Feel")
 @export_range(-135.0, 0.0, 1.0, "suffix:deg") var min_angle_degrees: float = 0.0
@@ -38,6 +40,8 @@ var _motor_active: bool = false
 var _motor_target_deg: float = 0.0
 var _rattle_timer: float = 0.0
 var _lock_readers: Array[Node] = []
+var _was_open_for_memory: bool = false
+var _last_closed_msec: int = -99999
 
 
 func _ready() -> void:
@@ -60,6 +64,11 @@ func _physics_process(delta: float) -> void:
 				handle_assembly.rotation_degrees.z = 0.0
 
 	var angle_deg: float = get_current_angle_degrees()
+	if absf(angle_deg) >= 14.0:
+		_was_open_for_memory = true
+	elif _was_open_for_memory and absf(angle_deg) <= 8.0:
+		_was_open_for_memory = false
+		_last_closed_msec = Time.get_ticks_msec()
 
 	if is_locked and not _motor_active and absf(angle_deg) <= latch_angle_degrees:
 		_snap_closed_and_freeze(true)
@@ -191,17 +200,32 @@ func is_effectively_closed(threshold_deg: float = 28.0) -> bool:
 	return absf(get_current_angle_degrees()) < threshold_deg
 
 
+func was_recently_closed(within_sec: float = 4.5) -> bool:
+	return is_effectively_closed(18.0) and (Time.get_ticks_msec() - _last_closed_msec) <= int(within_sec * 1000.0)
+
+
+func trigger_ghost_bang() -> void:
+	_rattle_timer = 0.34
+	if not is_locked and not _is_player_dragging and not _motor_active and is_effectively_closed(16.0):
+		door_leaf.freeze = false
+		door_leaf.sleeping = false
+		var sign_dir: float = 1.0 if max_angle_degrees >= 45.0 else -1.0
+		door_leaf.angular_velocity = global_basis.y.normalized() * (sign_dir * 0.32)
+
+
 func try_ghost_open(opener_world_pos: Vector3 = global_position) -> bool:
 	if is_locked:
 		try_locked_rattle()
 		return false
-	var local_z: float = to_local(opener_world_pos).z
-	var neg_deg: float = clampf(-switch_open_angle_degrees, min_angle_degrees, max_angle_degrees)
-	var pos_deg: float = clampf(switch_open_angle_degrees, min_angle_degrees, max_angle_degrees)
-	var target_deg: float = (neg_deg if min_angle_degrees <= -45.0 else pos_deg) if local_z < 0.0 else (pos_deg if max_angle_degrees >= 45.0 else neg_deg)
-	var cur_deg: float = get_current_angle_degrees()
-	var swung_toward_opener: bool = (local_z < 0.0 and cur_deg > 18.0 and min_angle_degrees <= -45.0) or (local_z >= 0.0 and cur_deg < -18.0 and max_angle_degrees >= 45.0)
-	if not _is_player_dragging and (absf(cur_deg) < 72.0 or swung_toward_opener):
+	var target_deg: float
+	if min_angle_degrees <= -45.0 and max_angle_degrees >= 45.0:
+		var local_z: float = to_local(opener_world_pos).z
+		target_deg = clampf(-switch_open_angle_degrees if local_z < 0.0 else switch_open_angle_degrees, min_angle_degrees, max_angle_degrees)
+	elif max_angle_degrees >= 45.0:
+		target_deg = clampf(switch_open_angle_degrees, min_angle_degrees, max_angle_degrees)
+	else:
+		target_deg = clampf(-switch_open_angle_degrees, min_angle_degrees, max_angle_degrees)
+	if not _is_player_dragging and absf(get_current_angle_degrees()) < 72.0:
 		door_leaf.freeze = false
 		door_leaf.sleeping = false
 		_motor_target_deg = target_deg

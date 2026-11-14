@@ -1,0 +1,103 @@
+[gd_scene load_steps=12 format=3]
+
+[ext_resource type="Script" path="res://scripts/ghost_stalker_ai.gd" id="1_stalker_ai"]
+[ext_resource type="PackedScene" path="res://animation and models/Universal Animation Library[Standard]/Unreal-Godot/UAL1_Standard.glb" id="2_stalker_model"]
+[ext_resource type="AudioStream" path="res://SourceAssets/GhostSounds/SW_Ghost_InvisibleBreath.wav" id="3_breath"]
+[ext_resource type="AudioStream" path="res://SourceAssets/GhostSounds/SW_Ghost_InvisibleMoan.wav" id="4_moan"]
+[ext_resource type="AudioStream" path="res://SourceAssets/GhostSounds/SW_Ghost_HuntGrowl.wav" id="5_growl"]
+[ext_resource type="Script" path="res://scripts/ghost_visual_rig.gd" id="6_vis_rig"]
+[ext_resource type="Script" path="res://scripts/ghost_navigator.gd" id="7_nav"]
+[ext_resource type="Script" path="res://scripts/photo_subject.gd" id="8_subject"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_stalker_mannequin"]
+albedo_color = Color(0.17, 0.18, 0.21, 1)
+metallic = 0.08
+roughness = 0.76
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_stalker_body"]
+radius = 0.3
+height = 1.74
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_prop_hit"]
+radius = 0.54
+height = 1.88
+
+[node name="GhostStalker" type="CharacterBody3D"]
+floor_max_angle = 0.872665
+floor_snap_length = 0.25
+script = ExtResource("1_stalker_ai")
+
+[node name="BodyCollision" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.87, 0)
+shape = SubResource("CapsuleShape3D_stalker_body")
+
+[node name="NavigationAgent3D" type="NavigationAgent3D" parent="."]
+path_desired_distance = 0.45
+target_desired_distance = 0.55
+path_max_distance = 3.0
+radius = 0.32
+height = 1.74
+script = ExtResource("7_nav")
+
+[node name="DoorCheckRay" type="RayCast3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.05, 0)
+target_position = Vector3(0, 0, -1.35)
+
+[node name="GhostPhotoSubject" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.25, 0)
+script = ExtResource("8_subject")
+subject_id = "shadow_stalker"
+subject_title = "Shadow Stalker"
+max_capture_distance = 18.0
+
+[node name="VisualPivot" type="Node3D" parent="."]
+script = ExtResource("6_vis_rig")
+aura_intensity_scale = 0.0
+hover_bob_amplitude = 0.0
+loop_ambient_breath = false
+body_material_override = SubResource("StandardMaterial3D_stalker_mannequin")
+attack_anim_override = "Push"
+
+[node name="GhostModel" parent="VisualPivot" instance=ExtResource("2_stalker_model")]
+transform = Transform3D(-1, 0, 8.74228e-08, 0, 1, 0, -8.74228e-08, 0, -1, 0, 0, 0)
+
+[node name="Mannequin" parent="VisualPivot/GhostModel/Armature/Skeleton3D" index="0"]
+material_override = SubResource("StandardMaterial3D_stalker_mannequin")
+
+[node name="AuraLight" type="OmniLight3D" parent="VisualPivot"]
+visible = false
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.15, 0)
+light_color = Color(0.52, 0.62, 0.85, 1)
+light_energy = 0.0
+omni_range = 3.2
+omni_attenuation = 1.4
+
+[node name="PropHitArea" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.92, 0)
+monitorable = false
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PropHitArea"]
+shape = SubResource("CapsuleShape3D_prop_hit")
+
+[node name="AmbientBreathAudio" type="AudioStreamPlayer3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.42, 0)
+stream = ExtResource("3_breath")
+volume_db = -7.5
+unit_size = 2.8
+max_distance = 8.5
+
+[node name="MoanAudio" type="AudioStreamPlayer3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.38, 0)
+stream = ExtResource("4_moan")
+volume_db = -6.0
+unit_size = 4.5
+max_distance = 14.0
+
+[node name="GrowlAudio" type="AudioStreamPlayer3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.38, 0)
+stream = ExtResource("5_growl")
+volume_db = -1.5
+unit_size = 7.5
+max_distance = 22.0
+
+[editable path="VisualPivot/GhostModel"]

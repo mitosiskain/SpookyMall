@@ -1,0 +1,25 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="PackedScene" path="res://ExternalAssets/Mall/RetailKit/ImportReady/SM_Retail_25259_MaleMannequin.fbx" id="1_mannequin"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_store_mannequin"]
+albedo_color = Color(0.17, 0.18, 0.21, 1)
+metallic = 0.08
+roughness = 0.76
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_mannequin"]
+radius = 0.25
+height = 1.8
+
+[node name="PropStoreMannequin" type="StaticBody3D"]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+shape = SubResource("CapsuleShape3D_mannequin")
+
+[node name="MannequinModel" parent="." instance=ExtResource("1_mannequin")]
+
+[node name="SM_Retail_25259_MaleMannequin" parent="MannequinModel" index="0"]
+material_override = SubResource("StandardMaterial3D_store_mannequin")
+
+[editable path="MannequinModel"]

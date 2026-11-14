@@ -2,6 +2,7 @@ class_name GhostAI
 extends CharacterBody3D
 
 enum State { PATROL, INVESTIGATE, FLEE_HIDE, STAGE_AMBUSH, BLUFF_SCARE, HUNT_CHASE, COOLDOWN_RETREAT }
+enum DoorMode { PHASE_UNLOCKED = 0, BLOCKED_WHILE_HUNTING = 1, BLOCKED_ALWAYS = 2 }
 
 @export_group("Identity & Temperament")
 @export var ghost_name: String = "Stockroom Prankster"
@@ -39,7 +40,10 @@ enum State { PATROL, INVESTIGATE, FLEE_HIDE, STAGE_AMBUSH, BLUFF_SCARE, HUNT_CHA
 @export_range(4.0, 30.0, 0.5, "suffix:m") var sight_range: float = 14.5
 @export_range(45.0, 180.0, 5.0, "suffix:deg") var sight_fov_degrees: float = 135.0
 @export_range(1.5, 12.0, 0.5, "suffix:s") var lose_sight_search_seconds: float = 5.5
-@export var can_open_unlocked_doors: bool = true
+@export var door_mode: DoorMode = DoorMode.PHASE_UNLOCKED
+@export var can_open_doors_after_banging: bool = true
+@export_range(0.3, 8.0, 0.1, "suffix:s") var door_bang_open_delay: float = 1.8
+@export_range(1.0, 10.0, 0.5, "suffix:s") var door_memory_seconds: float = 4.5
 
 @export_group("Attack & Knockback")
 @export_range(0.9, 2.4, 0.05, "suffix:m") var catch_distance: float = 1.38
@@ -67,6 +71,8 @@ func _ready() -> void:
 	add_to_group("ghost_entities")
 	anger = starting_anger
 	navigator.setup_for_body(self)
+	if not navigator.door_banged.is_connected(_on_navigator_door_banged):
+		navigator.door_banged.connect(_on_navigator_door_banged)
 	if prop_hit_area and not prop_hit_area.body_entered.is_connected(_on_prop_area_entered):
 		prop_hit_area.body_entered.connect(_on_prop_area_entered)
 	call_deferred("_advance_patrol")
@@ -74,10 +80,8 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	navigator.tick_timers(delta)
 	var h_spd: float = Vector2(velocity.x, velocity.z).length()
-	if visual_rig:
-		visual_rig.update_presentation(delta, h_spd, int(current_state), current_state in [State.STAGE_AMBUSH, State.FLEE_HIDE] and h_spd < 0.35)
-	if NavigationServer3D.map_get_iteration_id(navigator.get_navigation_map()) == 0:
-		return
+	if visual_rig: visual_rig.update_presentation(delta, h_spd, int(current_state), current_state in [State.STAGE_AMBUSH, State.FLEE_HIDE] and h_spd < 0.35)
+	if NavigationServer3D.map_get_iteration_id(navigator.get_navigation_map()) == 0: return
 	var player := get_tree().get_first_node_in_group("players") as PlayerController
 	_update_anger(delta, player)
 	_tick_state(delta, player)
@@ -97,16 +101,13 @@ func on_camera_shot(shot_cam: Camera3D, used_flash: bool, cam_flash_range: float
 	var local_pt: Vector3 = shot_cam.global_transform.affine_inverse() * chest
 	if dist > max_r or dist < 0.15 or local_pt.z >= -0.05: return
 	if used_flash:
-		if (-shot_cam.global_basis.z.normalized()).dot((chest - shot_cam.global_position) / dist) < cos(deg_to_rad(maxf(cam_flash_angle * 0.5, shot_cam.fov * 0.62))):
-			return
+		if (-shot_cam.global_basis.z.normalized()).dot((chest - shot_cam.global_position) / dist) < cos(deg_to_rad(maxf(cam_flash_angle * 0.5, shot_cam.fov * 0.62))): return
 	else:
 		var tan_v: float = tan(deg_to_rad(shot_cam.fov * 0.5))
-		if absf(local_pt.x / (-local_pt.z * tan_v * (4.0 / 3.0))) > 0.88 or absf(local_pt.y / (-local_pt.z * tan_v)) > 0.88:
-			return
+		if absf(local_pt.x / (-local_pt.z * tan_v * (4.0 / 3.0))) > 0.88 or absf(local_pt.y / (-local_pt.z * tan_v)) > 0.88: return
 	var excl: Array[RID] = extra_exclude.duplicate()
 	if not excl.has(get_rid()): excl.append(get_rid())
-	if not GhostTacticalSpot.has_clear_los(get_world_3d().direct_space_state, shot_cam.global_position, chest, excl):
-		return
+	if not GhostTacticalSpot.has_clear_los(get_world_3d().direct_space_state, shot_cam.global_position, chest, excl): return
 	var base_a: float = camera_flash_anger if used_flash else camera_no_flash_anger
 	var falloff: float = lerpf(1.0, 0.72, clampf((dist - 6.0) / maxf(1.0, max_r - 6.0), 0.0, 1.0)) if used_flash else 1.0
 	_apply_stimulus(base_a * falloff, shot_cam.global_position, used_flash)
@@ -140,8 +141,7 @@ func _update_anger(delta: float, player: PlayerController) -> void:
 		_evaluate_provoked(player)
 
 func _evaluate_provoked(player: PlayerController) -> void:
-	if player == null:
-		return
+	if player == null: return
 	var timid: bool = fight_or_flight < 0.45
 	var snap: bool = timid and lash_out_when_cornered and anger >= attack_anger_threshold and global_position.distance_to(player.global_position) <= cornered_distance
 	if (not timid or snap) and anger >= attack_anger_threshold and current_state != State.HUNT_CHASE:
@@ -157,11 +157,9 @@ func _enter_state(next: State, player: PlayerController, custom_pt := Vector3.ZE
 	_state_timer = 0.0
 	var space := get_world_3d().direct_space_state
 	var excl: Array[RID] = [get_rid()]
-	if player != null:
-		excl.append(player.get_rid())
+	if player != null: excl.append(player.get_rid())
 	match next:
-		State.PATROL:
-			_advance_patrol()
+		State.PATROL: _advance_patrol()
 		State.INVESTIGATE:
 			_target_pos = custom_pt
 			_state_timer = 2.6
@@ -187,7 +185,8 @@ func _enter_state(next: State, player: PlayerController, custom_pt := Vector3.ZE
 			if visual_rig: visual_rig.play_growl(0.92)
 
 func _move(delta: float, goal: Vector3, spd: float) -> bool:
-	return navigator.move_body_to(self, delta, goal, spd, can_open_unlocked_doors, true)
+	var blocked: bool = (door_mode == DoorMode.BLOCKED_ALWAYS) or (door_mode == DoorMode.BLOCKED_WHILE_HUNTING and current_state == State.HUNT_CHASE)
+	return navigator.move_body_to(self, delta, goal, spd, blocked, can_open_doors_after_banging, door_bang_open_delay)
 
 func _tick_state(delta: float, player: PlayerController) -> void:
 	match current_state:
@@ -249,13 +248,16 @@ func _tick_hunt(delta: float, player: PlayerController) -> void:
 		_last_known_pos = player.global_position
 		_search_timer = lose_sight_search_seconds
 	else:
-		_search_timer -= delta
+		var mem: Dictionary = navigator.resolve_closed_door_memory(global_position, _last_known_pos, sight_range, door_memory_seconds)
+		if bool(mem["updated"]):
+			_last_known_pos = mem["pos"]
+			_search_timer = maxf(_search_timer, lose_sight_search_seconds)
+		_search_timer = maxf(_search_timer, 2.5) if navigator.is_banging_door else (_search_timer - delta)
 		if _search_timer <= 0.0:
 			anger = minf(anger, attack_anger_threshold - 10.0)
 			_enter_state(State.PATROL, player)
 			return
-	if _move(delta, _last_known_pos, chase_speed):
-		rotate_y(delta * 2.2)
+	if _move(delta, _last_known_pos, chase_speed): rotate_y(delta * 2.2)
 	var h_dist: float = Vector2(global_position.x - player.global_position.x, global_position.z - player.global_position.z).length()
 	if h_dist <= catch_distance and absf(global_position.y - player.global_position.y) < 1.8 and _has_los(player):
 		var push := Vector3(player.global_position.x - global_position.x, 0.0, player.global_position.z - global_position.z).normalized()
@@ -267,6 +269,11 @@ func _tick_hunt(delta: float, player: PlayerController) -> void:
 		anger = maxf(0.0, anger - post_attack_anger_drop)
 		_enter_state(State.COOLDOWN_RETREAT, player)
 
+func _on_navigator_door_banged(_door: HingedDoor) -> void:
+	if visual_rig:
+		visual_rig.play_attack_swing()
+		visual_rig.play_growl(1.04)
+
 func _advance_patrol() -> void:
 	_state_timer = 0.0
 	var res: Dictionary = GhostTacticalSpot.pick_next_patrol(get_tree(), _patrol_idx)
@@ -275,8 +282,7 @@ func _advance_patrol() -> void:
 	_target_pos = _active_spot.global_position if _active_spot else global_position
 
 func _has_los(player: PlayerController) -> bool:
-	if player == null:
-		return false
+	if player == null: return false
 	var excl: Array[RID] = [get_rid(), player.get_rid()]
 	return GhostTacticalSpot.has_clear_los(get_world_3d().direct_space_state, global_position + Vector3(0.0, 1.38, 0.0), player.get_eye_global_position(), excl)
 

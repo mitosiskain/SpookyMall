@@ -115,9 +115,41 @@ static func pick_best_ambush_spot(
 	return best
 
 
-static func pick_flank_detour(tree: SceneTree, blocked_pos: Vector3, goal_pos: Vector3) -> Vector3:
-	if tree == null:
+static func pick_flank_detour(
+	tree: SceneTree,
+	nav_map: RID,
+	ghost_pos: Vector3,
+	blocked_door: Node3D,
+	goal_pos: Vector3
+) -> Vector3:
+	if tree == null or blocked_door == null:
 		return goal_pos
+	var blocked_pos: Vector3 = blocked_door.global_position
+	var blocked_n := Vector3(blocked_door.global_basis.z.x, 0.0, blocked_door.global_basis.z.z).normalized()
+	var ghost_side: float = 1.0 if (ghost_pos - blocked_pos).dot(blocked_n) >= 0.0 else -1.0
+	var world_inward: Vector3 = -blocked_n * ghost_side
+
+	var best_door_pt: Vector3 = Vector3.ZERO
+	var best_door_cost: float = INF
+	for node in tree.get_nodes_in_group("hinged_doors"):
+		if not (node is HingedDoor) or node == blocked_door:
+			continue
+		var other := node as HingedDoor
+		if other.is_locked and other.blocks_ghosts_when_locked:
+			continue
+		var along := Vector3(other.global_position.x - blocked_pos.x, 0.0, other.global_position.z - blocked_pos.z)
+		if along.length() < 1.5:
+			continue
+		var candidate: Vector3 = other.global_position + along.normalized() * 1.65 + world_inward * 0.95
+		if nav_map.is_valid():
+			candidate = NavigationServer3D.map_get_closest_point(nav_map, candidate)
+		var cost: float = ghost_pos.distance_to(other.global_position) + candidate.distance_to(goal_pos)
+		if cost < best_door_cost:
+			best_door_cost = cost
+			best_door_pt = candidate
+	if best_door_cost < INF:
+		return best_door_pt
+
 	var best_pt: Vector3 = goal_pos
 	var best_score: float = -INF
 	for node in tree.get_nodes_in_group("ghost_tactical_spots"):
