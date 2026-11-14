@@ -158,5 +158,10 @@ hotbar_next={
 
 [rendering]
 
+lights_and_shadows/positional_shadow/atlas_size=4096
+lights_and_shadows/positional_shadow/atlas_quad_0=2
+lights_and_shadows/positional_shadow/atlas_quad_1=3
+lights_and_shadows/positional_shadow/atlas_quad_2=4
+lights_and_shadows/positional_shadow/atlas_quad_3=4
 anti_aliasing/quality/msaa_3d=1
 anti_aliasing/quality/screen_space_aa=1
