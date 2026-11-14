@@ -2,6 +2,7 @@ class_name WallSwitch
 extends StaticBody3D
 
 signal toggled(new_state: bool)
+signal toggled_by_actor(new_state: bool, by_ghost: bool)
 
 enum DoorAction {
 	UNLOCK_TOGGLE = 0,
@@ -48,7 +49,7 @@ func _ready() -> void:
 					door.set_locked(not is_on)
 
 
-func interact() -> void:
+func interact(by_ghost: bool = false) -> void:
 	is_on = not is_on
 	_update_switch_visuals()
 	_apply_light_state()
@@ -58,6 +59,7 @@ func interact() -> void:
 		sfx.pitch_scale = randf_range(0.93, 1.04)
 		sfx.play()
 	toggled.emit(is_on)
+	toggled_by_actor.emit(is_on, by_ghost)
 
 
 func has_target_lights() -> bool:

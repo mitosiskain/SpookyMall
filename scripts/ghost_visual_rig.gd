@@ -23,6 +23,9 @@ extends Node3D
 @onready var breath_audio: AudioStreamPlayer3D = get_node_or_null("../AmbientBreathAudio") as AudioStreamPlayer3D
 @onready var moan_audio: AudioStreamPlayer3D = get_node_or_null("../MoanAudio") as AudioStreamPlayer3D
 @onready var growl_audio: AudioStreamPlayer3D = get_node_or_null("../GrowlAudio") as AudioStreamPlayer3D
+@onready var laugh_audio: AudioStreamPlayer3D = get_node_or_null("../LaughAudio") as AudioStreamPlayer3D
+
+var last_played_cue: String = ""
 
 var _hover_time: float = 0.0
 var _action_anim_timer: float = 0.0
@@ -76,15 +79,23 @@ func play_attack_swing() -> void:
 
 
 func play_breath_cue(pitch: float = 0.82) -> void:
+	last_played_cue = "breath"
 	_play_sfx(breath_audio, pitch)
 
 
 func play_moan(pitch: float = 1.0) -> void:
+	last_played_cue = "moan"
 	_play_sfx(moan_audio, pitch)
 
 
 func play_growl(pitch: float = 1.0) -> void:
+	last_played_cue = "growl"
 	_play_sfx(growl_audio, pitch)
+
+
+func play_laugh(pitch: float = 1.0) -> void:
+	last_played_cue = "laugh"
+	_play_sfx(laugh_audio if laugh_audio != null else moan_audio, pitch)
 
 
 func _setup_animations() -> void:

@@ -177,6 +177,21 @@ func get_eye_global_position() -> Vector3:
 	return camera.global_position if camera != null else (global_position + Vector3(0.0, 1.5, 0.0))
 
 
+func is_crouching() -> bool:
+	return _is_crouching
+
+
+func get_movement_noise_radius(walk_radius: float, sprint_radius: float) -> float:
+	if not is_on_floor() and absf(velocity.y) > 1.2:
+		return sprint_radius
+	var h_spd: float = Vector2(velocity.x, velocity.z).length()
+	if _is_crouching or h_spd < 0.65:
+		return 0.0
+	if h_spd > walk_speed + 0.8:
+		return sprint_radius
+	return lerpf(walk_radius * 0.6, walk_radius, clampf(h_spd / maxf(0.5, walk_speed), 0.0, 1.0))
+
+
 func apply_camera_jolt(pitch_deg: float, roll_deg: float) -> void:
 	_jolt_pitch_deg = clampf(_jolt_pitch_deg + pitch_deg, -18.0, 18.0)
 	_jolt_roll_deg = clampf(_jolt_roll_deg + roll_deg, -18.0, 18.0)

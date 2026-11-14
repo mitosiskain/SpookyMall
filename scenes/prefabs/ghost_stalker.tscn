@@ -1,4 +1,4 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene load_steps=13 format=3]
 
 [ext_resource type="Script" path="res://scripts/ghost_stalker_ai.gd" id="1_stalker_ai"]
 [ext_resource type="PackedScene" path="res://animation and models/Universal Animation Library[Standard]/Unreal-Godot/UAL1_Standard.glb" id="2_stalker_model"]
@@ -8,6 +8,7 @@
 [ext_resource type="Script" path="res://scripts/ghost_visual_rig.gd" id="6_vis_rig"]
 [ext_resource type="Script" path="res://scripts/ghost_navigator.gd" id="7_nav"]
 [ext_resource type="Script" path="res://scripts/photo_subject.gd" id="8_subject"]
+[ext_resource type="AudioStream" path="res://SourceAssets/GhostSounds/SW_Ghost_Chuckle.wav" id="9_laugh"]
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_stalker_mannequin"]
 albedo_color = Color(0.17, 0.18, 0.21, 1)
@@ -98,6 +99,13 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.38, 0)
 stream = ExtResource("5_growl")
 volume_db = -1.5
 unit_size = 7.5
-max_distance = 22.0
+max_distance = 26.0
+
+[node name="LaughAudio" type="AudioStreamPlayer3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.42, 0)
+stream = ExtResource("9_laugh")
+volume_db = -0.5
+unit_size = 9.5
+max_distance = 42.0
 
 [editable path="VisualPivot/GhostModel"]
