@@ -1,0 +1,135 @@
+[gd_scene load_steps=16 format=3]
+
+[ext_resource type="Script" path="res://scripts/planar_mirror.gd" id="1_mirror_script"]
+[ext_resource type="Shader" path="res://scripts/mirror_reflection.gdshader" id="2_mirror_shader"]
+[ext_resource type="Script" path="res://scripts/mirror_cloth.gd" id="3_cloth_script"]
+[ext_resource type="PackedScene" path="res://SourceAssets/Props/MirrorClothDrape.glb" id="4_cloth_glb"]
+[ext_resource type="AudioStream" path="res://SourceAssets/GhostSounds/SW_Cloth_Pull.wav" id="5_cloth_audio"]
+
+[sub_resource type="StandardMaterial3D" id="Mat_FrameWood"]
+albedo_color = Color(0.14, 0.1, 0.08, 1)
+metallic = 0.08
+roughness = 0.62
+
+[sub_resource type="StandardMaterial3D" id="Mat_FrameTrim"]
+albedo_color = Color(0.42, 0.33, 0.21, 1)
+metallic = 0.65
+roughness = 0.44
+
+[sub_resource type="ShaderMaterial" id="Mat_MirrorGlass"]
+shader = ExtResource("2_mirror_shader")
+shader_parameter/mirror_tint = Color(0.95, 0.97, 0.96, 1)
+shader_parameter/reflection_brightness = 1.08
+shader_parameter/edge_vignette = 0.24
+shader_parameter/dust_amount = 0.14
+
+[sub_resource type="QuadMesh" id="Mesh_MirrorQuad"]
+material = SubResource("Mat_MirrorGlass")
+size = Vector2(1.45, 2.15)
+
+[sub_resource type="BoxMesh" id="Mesh_Backing"]
+material = SubResource("Mat_FrameWood")
+size = Vector3(1.63, 2.33, 0.04)
+
+[sub_resource type="BoxMesh" id="Mesh_FrameHoriz"]
+material = SubResource("Mat_FrameWood")
+size = Vector3(1.67, 0.1, 0.085)
+
+[sub_resource type="BoxMesh" id="Mesh_FrameVert"]
+material = SubResource("Mat_FrameWood")
+size = Vector3(0.1, 2.17, 0.085)
+
+[sub_resource type="BoxMesh" id="Mesh_TrimHoriz"]
+material = SubResource("Mat_FrameTrim")
+size = Vector3(1.49, 0.022, 0.055)
+
+[sub_resource type="BoxMesh" id="Mesh_TrimVert"]
+material = SubResource("Mat_FrameTrim")
+size = Vector3(0.022, 2.17, 0.055)
+
+[sub_resource type="BoxShape3D" id="Shape_MirrorFrame"]
+size = Vector3(1.67, 2.35, 0.1)
+
+[sub_resource type="BoxShape3D" id="Shape_ClothHitbox"]
+size = Vector3(1.62, 2.26, 0.16)
+
+[node name="PlanarMirror" type="Node3D"]
+script = ExtResource("1_mirror_script")
+
+[node name="FrameBody" type="StaticBody3D" parent="."]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="FrameBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.015)
+shape = SubResource("Shape_MirrorFrame")
+
+[node name="BackingPanel" type="MeshInstance3D" parent="."]
+mesh = SubResource("Mesh_Backing")
+
+[node name="FrameTop" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.135, 0.022)
+mesh = SubResource("Mesh_FrameHoriz")
+
+[node name="FrameBottom" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1.135, 0.022)
+mesh = SubResource("Mesh_FrameHoriz")
+
+[node name="FrameLeft" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.785, 0, 0.022)
+mesh = SubResource("Mesh_FrameVert")
+
+[node name="FrameRight" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.785, 0, 0.022)
+mesh = SubResource("Mesh_FrameVert")
+
+[node name="TrimTop" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.08, 0.032)
+mesh = SubResource("Mesh_TrimHoriz")
+
+[node name="TrimBottom" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1.08, 0.032)
+mesh = SubResource("Mesh_TrimHoriz")
+
+[node name="TrimLeft" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.735, 0, 0.032)
+mesh = SubResource("Mesh_TrimVert")
+
+[node name="TrimRight" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.735, 0, 0.032)
+mesh = SubResource("Mesh_TrimVert")
+
+[node name="MirrorSurface" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.028)
+layers = 4
+cast_shadow = 0
+mesh = SubResource("Mesh_MirrorQuad")
+
+[node name="MirrorViewport" type="SubViewport" parent="."]
+msaa_3d = 1
+use_hdr_2d = true
+size = Vector2i(691, 1024)
+render_target_update_mode = 4
+
+[node name="MirrorCamera" type="Camera3D" parent="MirrorViewport"]
+cull_mask = 3
+current = true
+near = 0.05
+far = 40.0
+
+[node name="MirrorCloth" type="StaticBody3D" parent="."]
+script = ExtResource("3_cloth_script")
+
+[node name="ClothVisual" type="Node3D" parent="MirrorCloth"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, 0.02)
+
+[node name="DrapeMesh" parent="MirrorCloth/ClothVisual" instance=ExtResource("4_cloth_glb")]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="MirrorCloth"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0.11)
+shape = SubResource("Shape_ClothHitbox")
+
+[node name="PullAudio" type="AudioStreamPlayer3D" parent="MirrorCloth"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 0.18)
+stream = ExtResource("5_cloth_audio")
+volume_db = 2.0
+unit_size = 5.0
+max_distance = 18.0

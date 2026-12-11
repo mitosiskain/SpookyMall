@@ -206,6 +206,8 @@ func _handle_stow_input() -> void:
 	var hovered: Object = physics_grabber.get_hovered_collider()
 	if hovered is PickupItem and (hovered as PickupItem).stowable:
 		try_stow_item(hovered as PickupItem)
+	elif hovered != null and hovered.has_method("interact") and (not hovered.has_method("can_interact") or bool(hovered.call("can_interact"))):
+		hovered.call("interact")
 
 func _cycle_slot(step: int) -> void:
 	if _slots.is_empty():

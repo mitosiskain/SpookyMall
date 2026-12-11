@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/player_controller.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/physics_grabber.gd" id="2_grabber"]
@@ -7,6 +7,8 @@
 [ext_resource type="PackedScene" path="res://ui/inventory_hud.tscn" id="5_inv_hud"]
 [ext_resource type="PackedScene" path="res://ui/player_tablet.tscn" id="6_tablet"]
 [ext_resource type="PackedScene" path="res://ui/damage_smear_overlay.tscn" id="7_smear"]
+[ext_resource type="Script" path="res://scripts/player_visual_rig.gd" id="8_vis_rig"]
+[ext_resource type="PackedScene" path="res://SourceAssets/Characters/MikuDoomer_Chen.glb" id="9_miku_glb"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 resource_local_to_scene = true
@@ -41,6 +43,13 @@ shape = SubResource("CapsuleShape3D_body")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
 mesh = SubResource("CapsuleMesh_editor_body")
 
+[node name="PlayerVisualRig" type="Node3D" parent="." node_paths=PackedStringArray("player_body")]
+script = ExtResource("8_vis_rig")
+player_body = NodePath("..")
+
+[node name="PlayerModel" parent="PlayerVisualRig" instance=ExtResource("9_miku_glb")]
+transform = Transform3D(-1, 0, 8.74228e-08, 0, 1, 0, -8.74228e-08, 0, -1, 0, 0, 0)
+
 [node name="CeilingCheck" type="ShapeCast3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.73, 0)
 shape = SubResource("SphereShape3D_ceiling")
@@ -50,6 +59,7 @@ target_position = Vector3(0, 0.75, 0)
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.65, 0)
 
 [node name="Camera3D" type="Camera3D" parent="HeadPivot"]
+cull_mask = 1048573
 current = true
 fov = 75.0
 

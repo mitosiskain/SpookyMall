@@ -14,6 +14,7 @@ config/name="Megamall Anomaly"
 config/description="Editor-first Godot 4 project."
 config/version="0.1.0-clean-core"
 run/main_scene="res://scenes/gyms/gym_ghost_ai.tscn"
+run/main_scene.mirror_demo="res://scenes/gyms/gym_ghost_mirror.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
 config/icon="res://icon.png"
 config/windows_native_icon="res://icon.ico"
@@ -158,10 +159,9 @@ hotbar_next={
 
 [rendering]
 
-lights_and_shadows/positional_shadow/atlas_size=4096
+anti_aliasing/quality/msaa_3d=1
+anti_aliasing/quality/screen_space_aa=1
 lights_and_shadows/positional_shadow/atlas_quad_0=2
 lights_and_shadows/positional_shadow/atlas_quad_1=3
 lights_and_shadows/positional_shadow/atlas_quad_2=4
 lights_and_shadows/positional_shadow/atlas_quad_3=4
-anti_aliasing/quality/msaa_3d=1
-anti_aliasing/quality/screen_space_aa=1

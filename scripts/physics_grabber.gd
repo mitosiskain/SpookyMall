@@ -113,12 +113,19 @@ func get_hovered_collider() -> Object:
 	grab_ray.force_raycast_update()
 	return grab_ray.get_collider() if grab_ray.is_colliding() else null
 
+func _is_direct_interactable(col: Object) -> bool:
+	if col == null or not col.has_method("interact") or not col.has_method("get_prompt_text"):
+		return false
+	return bool(col.call("can_interact")) if col.has_method("can_interact") else true
+
 func _handle_empty_hands_lmb() -> void:
 	var col: Object = get_hovered_collider()
 	if col == null:
 		return
 	if col is WallSwitch:
 		(col as WallSwitch).interact()
+	elif _is_direct_interactable(col):
+		col.call("interact")
 	elif col is Node and (col as Node).get_parent() is HingedDoor:
 		var door := (col as Node).get_parent() as HingedDoor
 		if door.is_locked and equipped_hotbar_item != null and door.try_unlock_with_item(equipped_hotbar_item):
@@ -131,6 +138,9 @@ func _try_interact_while_holding_pickup() -> bool:
 	var col: Object = get_hovered_collider()
 	if col is WallSwitch:
 		(col as WallSwitch).interact()
+		return true
+	if _is_direct_interactable(col):
+		col.call("interact")
 		return true
 	if col is Node and (col as Node).get_parent() is HingedDoor:
 		var door := (col as Node).get_parent() as HingedDoor
@@ -157,6 +167,8 @@ func _update_empty_hands_hover() -> void:
 	var col: Object = grab_ray.get_collider()
 	if col is WallSwitch:
 		_set_reticle(InteractionReticle.ReticleState.HOVER_GRABBABLE, (col as WallSwitch).get_prompt_text())
+	elif _is_direct_interactable(col):
+		_set_reticle(InteractionReticle.ReticleState.HOVER_GRABBABLE, String(col.call("get_prompt_text")))
 	elif col is PhotoPrinter:
 		_set_reticle(InteractionReticle.ReticleState.HOVER_GRABBABLE, (col as PhotoPrinter).get_prompt_text())
 	elif col is Node and (col as Node).get_parent() is HingedDoor:

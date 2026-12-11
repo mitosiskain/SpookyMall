@@ -1,0 +1,42 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scripts/ghost_agatha.gd" id="1_agatha_script"]
+[ext_resource type="PackedScene" path="res://SourceAssets/Characters/Agatha.glb" id="2_agatha_glb"]
+[ext_resource type="Script" path="res://scripts/photo_subject.gd" id="3_photo_subject"]
+[ext_resource type="AudioStream" path="res://SourceAssets/GhostSounds/SW_Ghost_InvisibleBreath.wav" id="4_breath"]
+[ext_resource type="AudioStream" path="res://SourceAssets/GhostSounds/SW_Agatha_Stinger.wav" id="5_stinger"]
+[ext_resource type="AudioStream" path="res://SourceAssets/GhostSounds/SW_Ghost_Chuckle.wav" id="6_chuckle"]
+
+[node name="GhostAgatha" type="Node3D"]
+script = ExtResource("1_agatha_script")
+
+[node name="AgathaModel" parent="." instance=ExtResource("2_agatha_glb")]
+transform = Transform3D(-1, 0, 8.74228e-08, 0, 1, 0, -8.74228e-08, 0, -1, 0, 0, 0)
+
+[node name="GhostPhotoSubject" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.15, 0)
+script = ExtResource("3_photo_subject")
+subject_id = "agatha_mirror"
+subject_title = "Agatha"
+max_capture_distance = 14.0
+
+[node name="BreathAudio" type="AudioStreamPlayer3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.32, 0)
+stream = ExtResource("4_breath")
+volume_db = -10.0
+unit_size = 4.5
+max_distance = 14.0
+
+[node name="StingerAudio" type="AudioStreamPlayer3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.32, 0)
+stream = ExtResource("5_stinger")
+volume_db = 2.5
+unit_size = 10.0
+max_distance = 28.0
+
+[node name="ChuckleAudio" type="AudioStreamPlayer3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.32, 0)
+stream = ExtResource("6_chuckle")
+volume_db = -2.0
+unit_size = 8.0
+max_distance = 24.0
